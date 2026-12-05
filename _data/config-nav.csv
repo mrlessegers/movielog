@@ -1,10 +1,11 @@
-display_name,stub,dropdown_parent
-Home,/
-Browse,/browse.html
-Reviews,/reviews.html
-Watchlist,/watchlist.html
-Directors,/subjects.html
-Countries,/locations.html
-Timeline,/timeline.html
-Data,/data.html
-About,/about.html
+display_name,stub,dropdown_parent,description
+Home,/,,
+Browse,/browse.html,,
+Reviews,/reviews.html,,
+Timeline,/timeline.html,,
+Explore,,,
+Directors,/subjects.html,Explore,Everyone behind the camera; bigger names mean more films seen
+Countries,/locations.html,Explore,Where the films were made
+Data,/data.html,Explore,"The whole log as a sortable table, CSV or JSON"
+Watchlist,/watchlist.html,,
+About,/about.html,,
