@@ -30,11 +30,11 @@ layout: default
 </style>
 
 <div class="container py-4 af-wrap">
-  <p class="eyebrow mb-1">Add</p>
-  <h1 class="mb-2">Add a film</h1>
-  <p class="lede">Log a film you've watched, or put one on the watchlist.</p>
+  <p class="eyebrow mb-1" id="af-eyebrow">Add</p>
+  <h1 class="mb-2" id="af-h1">Add a film</h1>
+  <p class="lede" id="af-lede">Log a film you've watched, or put one on the watchlist.</p>
 
-  <div class="af-mode" role="group" aria-label="Where to add it">
+  <div class="af-mode" id="af-modes" role="group" aria-label="Where to add it">
     <button type="button" data-mode="watched" aria-pressed="true">Watched → log</button>
     <button type="button" data-mode="want" aria-pressed="false">Want → watchlist</button>
     <button type="button" data-mode="set-image" aria-pressed="false">Change photo</button>
@@ -51,35 +51,39 @@ layout: default
         <label for="af-year" class="form-label">Year</label>
         <input id="af-year" class="form-control" inputmode="numeric" pattern="\d{4}" maxlength="4" placeholder="1994">
       </div>
-      <div class="col-sm-6" data-only="watched want">
+      <div class="col-sm-6" data-only="watched want edit-log edit-want">
         <label for="af-director" class="form-label">Director</label>
         <input id="af-director" class="form-control" placeholder="Separate several with ;">
       </div>
-      <div class="col-sm-6" data-only="watched">
+      <div class="col-sm-6" data-only="watched edit-log edit-want">
         <label for="af-country" class="form-label">Country</label>
         <input id="af-country" class="form-control">
       </div>
 
-      <div class="col-12" data-only="watched">
+      <div class="col-12" data-only="watched edit-log">
         <span class="form-label d-block" style="font-family:var(--font-mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)">Rating</span>
         <div class="af-stars" id="af-stars" role="group" aria-label="Rating"></div>
       </div>
-      <div class="col-sm-6" data-only="watched">
+      <div class="col-sm-6" data-only="watched edit-log">
         <label for="af-date" class="form-label">Date watched</label>
         <input id="af-date" type="date" class="form-control">
       </div>
-      <div class="col-sm-6" data-only="watched">
+      <div class="col-sm-6" data-only="watched edit-log">
         <label for="af-tags" class="form-label">Tags</label>
         <input id="af-tags" class="form-control" placeholder="cinema; rewatch">
       </div>
-      <div class="col-12" data-only="watched">
+      <div class="col-12" data-only="watched edit-log">
         <label for="af-review" class="form-label">Review</label>
         <textarea id="af-review" class="form-control" rows="4"></textarea>
       </div>
 
-      <div class="col-12 d-none" data-only="want">
+      <div class="col-sm-8 d-none" data-only="want edit-want">
         <label for="af-note" class="form-label">Note</label>
         <input id="af-note" class="form-control" placeholder="Why it's on the list">
+      </div>
+      <div class="col-sm-4 d-none" data-only="edit-want">
+        <label for="af-runtime" class="form-label">Runtime (min)</label>
+        <input id="af-runtime" class="form-control" inputmode="numeric" placeholder="97">
       </div>
       <div class="col-12">
         <label for="af-image" class="form-label">Photo: link to a still or poster (optional)</label>
@@ -91,7 +95,7 @@ layout: default
           <img class="af-preview d-none" id="af-preview" alt="Photo preview">
         </div>
       </div>
-      <div class="col-12" data-only="watched want">
+      <div class="col-12" data-only="watched want edit-log edit-want">
         <label for="af-url" class="form-label">Letterboxd link (optional)</label>
         <input id="af-url" type="url" class="form-control" placeholder="https://letterboxd.com/film/…">
       </div>
@@ -144,7 +148,7 @@ layout: default
     mode = m;
     document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === m)); });
     document.querySelectorAll('[data-only]').forEach(function (el) { el.classList.toggle('d-none', el.dataset.only.split(' ').indexOf(m) < 0); });
-    $('af-submit').textContent = { watched: 'Add to log', want: 'Add to watchlist', 'set-image': 'Change photo' }[m];
+    $('af-submit').textContent = { watched: 'Add to log', want: 'Add to watchlist', 'set-image': 'Change photo', 'edit-log': 'Save changes', 'edit-want': 'Save changes' }[m];
     checkDup();
   }
   document.querySelectorAll('[data-mode]').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
@@ -165,7 +169,8 @@ layout: default
   }
   function checkDup() {
     var inLog = hits(LOG), inWant = hits(WANT), msg = '';
-    if (mode === 'set-image') msg = $('af-title').value.trim() && !inLog.length && !inWant.length ? 'Not found in the log or the watchlist. Check the title and year.' : '';
+    if (EDIT) msg = '';
+    else if (mode === 'set-image') msg = $('af-title').value.trim() && !inLog.length && !inWant.length ? 'Not found in the log or the watchlist. Check the title and year.' : '';
     else if (inLog.length) msg = 'Already in the log' + (inLog[0][1] ? ' (' + inLog[0][1] + ')' : '') + (mode === 'watched' ? '. Adding it again updates that entry.' : '.');
     else if (inWant.length) msg = mode === 'watched' ? 'On the watchlist. Logging it will take it off the list.' : 'Already on the watchlist.';
     $('af-dup').textContent = msg;
@@ -177,8 +182,83 @@ layout: default
     var w = hits(WANT); if (w.length && !$('af-year').value && w[0][1]) { $('af-year').value = w[0][1]; checkDup(); }
   });
 
+  // ---- edit mode: ?edit=log&id=… or ?edit=watchlist&title=…&year=… ----
+  // Current values come from the CSV in the repository, so edits made minutes ago are included.
+  var EDIT = null;
+  var EDIT_FLAG = { title: 'set_title', year: 'set_year' };
+  function parseCsv(text) {
+    var rows = [], row = [], cell = '', inQ = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (inQ) {
+        if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else inQ = false; }
+        else cell += ch;
+      } else if (ch === '"') inQ = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    var head = rows.shift() || [];
+    return rows.filter(function (r) { return r.length > 1; }).map(function (r) { var o = {}; head.forEach(function (h, j) { o[h] = r[j] || ''; }); return o; });
+  }
+  function current() {
+    var v = function (id) { return $(id).value.trim(); };
+    var o = { title: v('af-title'), year: v('af-year'), director: v('af-director'), country: v('af-country'), url: v('af-url'), image: v('af-image') };
+    if (EDIT.list === 'log') { o.rating = rating == null ? '' : String(rating); o.watched = v('af-date'); o.tags = v('af-tags'); o.review = $('af-review').value.trim(); }
+    else { o.note = v('af-note'); o.runtime = v('af-runtime'); }
+    return o;
+  }
+  function startEdit(p) {
+    var list = p.get('edit') === 'watchlist' ? 'watchlist' : 'log';
+    EDIT = { list: list, id: p.get('id') || '', loaded: false, orig: {} };
+    setMode(list === 'log' ? 'edit-log' : 'edit-want');
+    $('af-modes').classList.add('d-none');
+    $('af-eyebrow').textContent = list === 'log' ? 'Edit · log' : 'Edit · watchlist';
+    $('af-h1').textContent = 'Edit ' + (p.get('title') || 'film');
+    $('af-lede').textContent = 'Change any field and press Save. Only the fields you change are sent. Clearing a field removes it.';
+    $('af-image-help').textContent = 'Paste a link to a still or poster. Clear it to remove the photo.';
+    $('af-title').removeAttribute('list');
+    var form = $('af-form'); form.setAttribute('aria-busy', 'true');
+    status('Loading the current details…');
+    fetch('https://raw.githubusercontent.com/' + OWNER + '/' + REPO + '/main/_data/' + (list === 'log' ? 'movies' : 'watchlist') + '.csv', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (text) {
+        var rows = parseCsv(text), t = fold(p.get('title')), y = p.get('year') || '', f;
+        if (list === 'log') f = rows.find(function (r) { return EDIT.id ? r.objectid === EDIT.id : fold(r.title) === t && (!y || r.date === y); });
+        else f = rows.find(function (r) { return fold(r.title) === t && (!y || r.year === y); });
+        if (!f) throw new Error('not found');
+        if (list === 'log') {
+          $('af-title').value = f.title; $('af-year').value = f.date; $('af-director').value = f.creator; $('af-country').value = f.location;
+          $('af-date').value = f.watched; $('af-review').value = f.review; $('af-url').value = f.letterboxd_url;
+          $('af-tags').value = f.subject.split(';').map(function (x) { return x.trim(); }).filter(function (x) { return x && !/^\d{4}s$/.test(x); }).join('; ');
+          $('af-image').value = /image/.test(f.format) ? f.filename : '';
+          rating = f.rating ? parseFloat(f.rating) : null;
+          $('af-stars').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(+x.dataset.r === rating)); });
+        } else {
+          $('af-title').value = f.title; $('af-year').value = f.year; $('af-director').value = f.director; $('af-country').value = f.country;
+          $('af-note').value = f.note; $('af-runtime').value = f.runtime; $('af-url').value = f.letterboxd_url; $('af-image').value = f.image;
+        }
+        $('af-h1').textContent = 'Edit ' + f.title;
+        $('af-image').dispatchEvent(new Event('input'));
+        EDIT.orig = current(); EDIT.loaded = true;
+        if (!$('af-tags').value && list === 'log') $('af-tags').placeholder = 'cinema; rewatch (the decade is added by itself)';
+        status('');
+      })
+      .catch(function (err) { status('Couldn’t load this film from GitHub (' + esc(err.message) + '). Check the link, or edit the CSV directly.'); })
+      .then(function () { form.removeAttribute('aria-busy'); });
+  }
+
   function collect() {
     var v = function (id) { return $(id).value.trim(); };
+    if (EDIT) {
+      var now = current(), set = {};
+      Object.keys(now).forEach(function (k) { if (now[k] !== EDIT.orig[k]) set[EDIT_FLAG[k] || k] = now[k]; });
+      var e = { action: 'edit', list: EDIT.list, title: EDIT.orig.title, set: set };
+      if (EDIT.orig.year) e.year = EDIT.orig.year;
+      if (EDIT.id) e.id = EDIT.id;
+      return e;
+    }
     var d = { action: mode, title: v('af-title') };
     if (v('af-year')) d.year = v('af-year');
     if (v('af-image')) d.image = v('af-image');
@@ -195,6 +275,15 @@ layout: default
     return d;
   }
   function validate(d) {
+    if (d.action === 'edit') {
+      if (!EDIT.loaded) return 'The film’s details haven’t loaded yet.';
+      if (!Object.keys(d.set).length) return 'Nothing has changed yet.';
+      if ('set_title' in d.set && !d.set.set_title) return 'The title can’t be empty.';
+      if (d.set.set_year && !/^\d{4}$/.test(d.set.set_year)) return 'The year should be four digits.';
+      if (d.set.image && !/^https:\/\/\S+$/.test(d.set.image)) return 'The photo link should start with https://.';
+      if (d.set.runtime && !/^\d+$/.test(d.set.runtime)) return 'Runtime should be a whole number of minutes.';
+      return '';
+    }
     if (!d.title) return 'Give the film a title.';
     if (d.year && !/^\d{4}$/.test(d.year)) return 'The year should be four digits.';
     if (mode === 'want' && hits(WANT).length) return 'That film is already on the watchlist.';
@@ -206,6 +295,11 @@ layout: default
   function command(d) {
     var c = 'python3 scripts/movielog.py ' + d.action + ' ' + q(d.title);
     if (d.action === 'set-image') return c + ' ' + q(d.image || 'https://…') + (d.year ? ' --year ' + q(d.year) : '');
+    if (d.action === 'edit') {
+      c += (d.id ? ' --id ' + q(d.id) : d.year ? ' --year ' + q(d.year) : '') + (d.list === 'watchlist' ? ' --watchlist' : '');
+      Object.keys(d.set).forEach(function (k) { c += ' --' + k.replace('_', '-') + ' ' + q(d.set[k]); });
+      return c;
+    }
     var map = d.action === 'watched'
       ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['tags', 'tags'], ['review', 'review'], ['url', 'url'], ['image', 'image']]
       : [['year', 'year'], ['director', 'director'], ['note', 'note'], ['url', 'url'], ['image', 'image']];
@@ -214,10 +308,10 @@ layout: default
   }
   function issue(d) {
     var title = 'add-film: ' + d.action + ' ' + d.title + (d.year ? ' (' + d.year + ')' : '');
-    var what = { watched: 'Log as watched', want: 'Add to the watchlist', 'set-image': 'Change the photo' }[d.action];
+    var what = { watched: 'Log as watched', want: 'Add to the watchlist', 'set-image': 'Change the photo', edit: 'Edit details (' + d.list + ')' }[d.action];
     var body = what + ' — filed from ' + location.href.split('#')[0] +
       '\n\nThe add-film workflow reads the JSON below; edit it before creating the issue if needed.' +
-      (d.image ? '' : ' To use your own photo, drag an image file into this box (below the JSON) before pressing Create.') +
+      (d.image || d.action === 'edit' ? '' : ' To use your own photo, drag an image file into this box (below the JSON) before pressing Create.') +
       '\n\n```json\n' + JSON.stringify(d, null, 2) + '\n```\n';
     return { title: title, body: body };
   }
@@ -249,7 +343,8 @@ layout: default
     }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
       .then(function (res) {
         if (!res.ok) throw new Error(res.status + ' ' + (res.j && res.j.message || ''));
-        status('Sent as <a href="' + esc(res.j.html_url) + '" target="_blank" rel="noopener">issue #' + res.j.number + '</a>. “' + esc(d.title) + '” will be on the site in a minute or two.');
+        status('Sent as <a href="' + esc(res.j.html_url) + '" target="_blank" rel="noopener">issue #' + res.j.number + '</a>. “' + esc(d.title) + '” will ' + (EDIT ? 'update' : 'be on the site') + ' in a minute or two.');
+        if (EDIT) { EDIT.orig = current(); return; }
         $('af-form').reset(); rating = null; setMode(mode);
         $('af-stars').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
         $('af-date').value = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -268,6 +363,7 @@ layout: default
 
   // ?title=…&year=…&mode=want prefill (e.g. from a bookmarklet)
   var p = new URLSearchParams(location.search);
+  if (p.get('edit')) return startEdit(p);
   if (p.get('mode') === 'want' || p.get('mode') === 'set-image') setMode(p.get('mode'));
   if (p.get('title')) $('af-title').value = p.get('title');
   if (p.get('year')) $('af-year').value = p.get('year');

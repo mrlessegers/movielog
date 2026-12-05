@@ -6,6 +6,7 @@
   var BROWSE = {{ '/browse.html' | relative_url | append: '#' | jsonify }};
   var TIMELINE = {{ '/timeline.html' | relative_url | jsonify }};
   var SITE = {{ site.title | jsonify }};
+  var EDIT_URL = {{ '/add-film.html' | relative_url | jsonify }};
   var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
   var $ = function (id) { return document.getElementById(id); };
@@ -59,7 +60,8 @@
     var wy = (f.watched || '').slice(0, 4);
     $('film-actions').innerHTML =
       (wy ? '<a class="btn btn-sm btn-outline-secondary" href="' + TIMELINE + '#g-' + wy + '">Watched in ' + wy + ' on the timeline</a>' : '') +
-      (year ? '<a class="btn btn-sm btn-outline-secondary" href="' + TIMELINE + '?by=release&amp;unit=year#g-' + esc(year) + '">Other ' + esc(year) + ' films</a>' : '');
+      (year ? '<a class="btn btn-sm btn-outline-secondary" href="' + TIMELINE + '?by=release&amp;unit=year#g-' + esc(year) + '">Other ' + esc(year) + ' films</a>' : '') +
+      '<a class="btn btn-sm btn-outline-secondary" href="' + EDIT_URL + '?edit=log&amp;id=' + encodeURIComponent(f.id) + '&amp;title=' + encodeURIComponent(f.title) + '">Edit details</a>';
 
     // record card
     var html = '';

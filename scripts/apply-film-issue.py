@@ -19,7 +19,11 @@ FLAGS = {
     "watched": ["year", "rating", "date", "director", "country", "tags", "review", "url", "image"],
     "want": ["year", "director", "note", "url", "image"],
     "set-image": ["year"],
+    "edit": ["year", "id"],
 }
+# fields an edit issue may change, in its "set" object (the edit command's flags)
+EDIT_KEYS = {"set_title", "set_year", "director", "country", "rating", "watched", "review", "tags",
+             "url", "image", "note", "runtime"}
 # an image dragged into the issue on GitHub (markdown or <img>), used when the JSON has none
 ATTACHMENT = re.compile(r"""(?:!\[[^\]]*\]\(|<img[^>]*\ssrc=["'])(https://(?:github\.com/user-attachments/assets/|user-images\.githubusercontent\.com/|private-user-images\.githubusercontent\.com/)[^)"'\s]+)""")
 
@@ -48,7 +52,7 @@ def main():
         fail(f"the JSON block doesn't parse ({e}).")
     action = d.get("action")
     if action not in FLAGS:
-        fail('"action" must be "watched", "want" or "set-image".')
+        fail('"action" must be "watched", "want", "set-image" or "edit".')
     title = str(d.get("title") or "").strip()
     if not title:
         fail('"title" is missing.')
@@ -64,7 +68,19 @@ def main():
         if not (0.5 <= r <= 5 and (r * 2).is_integer()):
             fail('"rating" must be 0.5 to 5 in half steps.')
 
-    if not d.get("image"):
+    if action == "edit":
+        changes = d.get("set")
+        if not isinstance(changes, dict) or not changes:
+            fail('an edit needs a non-empty "set" object.')
+        bad = sorted(set(changes) - EDIT_KEYS)
+        if bad:
+            fail("can't edit " + ", ".join(bad) + ".")
+        if d.get("list") not in ("log", "watchlist"):
+            fail('"list" must be "log" or "watchlist".')
+        img = str(changes.get("image") or "").strip()
+        if img and not re.match(r"https://\S+$", img):
+            fail('"image" must be an https:// URL.')
+    elif not d.get("image"):
         att = ATTACHMENT.search(body[m.end():]) or ATTACHMENT.search(body[:m.start()])
         if att:
             d["image"] = att.group(1)
@@ -80,6 +96,11 @@ def main():
         val = d.get(key)
         if val not in (None, ""):
             argv += [f"--{key}", str(val).strip()]
+    if action == "edit":
+        if d["list"] == "watchlist":
+            argv.append("--watchlist")
+        for key, val in d["set"].items():          # "" is kept: it clears the field
+            argv += ["--" + key.replace("_", "-"), "" if val is None else str(val).strip()]
     res = subprocess.run(argv, capture_output=True, text=True)
     text = (res.stdout + res.stderr).strip()
     if res.returncode != 0:

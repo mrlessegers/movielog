@@ -29,6 +29,11 @@ function since(d) { var m = /^(\d{4})-(\d{2})/.exec(d || ''); return m ? MONTHS[
 function dur(m) { m = parseInt(m, 10) || 0; if (!m) return ''; var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : m + ' min'; }
 function tmdbUrl(id) { id = String(id); return id.indexOf('tv:') === 0 ? 'https://www.themoviedb.org/tv/' + encodeURIComponent(id.slice(3)) : 'https://www.themoviedb.org/movie/' + encodeURIComponent(id); }
 function wantHref(obj) { return obj.lb || obj.mubi || (obj.tmdb ? tmdbUrl(obj.tmdb) : ''); }
+var EDIT_URL = {{ '/add-film.html' | relative_url | jsonify }};
+function editHref(obj) {
+    return obj.want ? EDIT_URL + '?edit=watchlist&title=' + encodeURIComponent(obj.title) + (obj.date ? '&year=' + encodeURIComponent(obj.date) : '')
+                    : EDIT_URL + '?edit=log&id=' + encodeURIComponent(obj.id) + '&title=' + encodeURIComponent(obj.title);
+}
 function makeCard(obj, idx) {
     var itemHref = obj.want ? wantHref(obj) : "{{ '/item.html' | relative_url | append: '?id=' }}" + obj.link;
     var filter = function (v, label) { return '<a class="browse-facet" href="#' + encodeURIComponent(v) + '" title="Show films matching ' + esc(v) + '">' + esc(label || v) + '</a>'; };
@@ -54,7 +59,10 @@ function makeCard(obj, idx) {
     }
     if (obj.want) {
         card += '<div class="film-card-acts"><button type="button" data-cmd="watched" data-i="' + idx + '" title="Copy the command that logs this film as watched">Watched</button> ' +
-            '<button type="button" data-cmd="unwant" data-i="' + idx + '" title="Copy the command that takes this film off the watchlist">Remove</button></div>';
+            '<button type="button" data-cmd="unwant" data-i="' + idx + '" title="Copy the command that takes this film off the watchlist">Remove</button> ' +
+            '<a class="film-card-edit" href="' + esc(editHref(obj)) + '">Edit</a></div>';
+    } else {
+        card += '<div class="film-card-acts"><a class="film-card-edit" href="' + esc(editHref(obj)) + '" title="Edit this film’s details">Edit</a></div>';
     }
     return card + '</li>';
 }

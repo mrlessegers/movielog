@@ -11,6 +11,7 @@ Commands (run from the repo root):
   python3 scripts/movielog.py want "Title" --year 1975 --director "Name" --note "why"
   python3 scripts/movielog.py unwant "Title" [--year 1975]
   python3 scripts/movielog.py watched "Title" --year 1975 --rating 4.5 [--date 2026-12-05] [--review "..."]
+  python3 scripts/movielog.py edit "Title" --year 1975 --director "Name" --rating 4 [--watchlist]
   python3 scripts/movielog.py set-image "Title" https://…/still.jpg [--year 1975]
   python3 scripts/movielog.py enrich            # fill director/country/poster from TMDB (needs TMDB_API_KEY)
   python3 scripts/movielog.py export-letterboxd out.csv   # file you can import into Letterboxd
@@ -590,6 +591,58 @@ def cmd_set_image(args):
     print(f"Set the picture for “{row['title']}” in the {where}.")
 
 
+# edit flag -> column, per file. An empty value ("") clears the field.
+EDIT_LOG = {"set_title": "title", "set_year": "date", "director": "creator", "country": "location",
+            "rating": "rating", "watched": "watched", "review": "review", "tags": "subject",
+            "url": "letterboxd_url", "image": "filename"}
+EDIT_WATCH = {"set_title": "title", "set_year": "year", "director": "director", "country": "country",
+              "runtime": "runtime", "note": "note", "url": "letterboxd_url", "image": "image"}
+
+
+def cmd_edit(args):
+    """Overwrite fields of a film in the log (default) or on the watchlist."""
+    store = Store()
+    fields = EDIT_WATCH if args.watchlist else EDIT_LOG
+    given = {k: v.strip() for k in set(EDIT_LOG) | set(EDIT_WATCH) if (v := getattr(args, k)) is not None}
+    wrong = [k for k in given if k not in fields]
+    if wrong:
+        sys.exit(f"Not a {'watchlist' if args.watchlist else 'log'} field: "
+                 + ", ".join("--" + k.replace("_", "-") for k in wrong))
+    if not given:
+        sys.exit("Nothing to change: give at least one field, e.g. --director \"Name\".")
+    if args.watchlist:
+        row = find(store.watchlist, args.title, args.year, year_key="year")
+    elif args.id:
+        row = next((m for m in store.movies if m["objectid"] == args.id), None)
+    else:
+        row = find(store.movies, args.title, args.year)
+    if row is None:
+        sys.exit(f"“{args.title}” is not in the {'watchlist' if args.watchlist else 'log'} (add --year or --id).")
+    if given.get("set_year") and not re.fullmatch(r"\d{4}", given["set_year"]):
+        sys.exit("--set-year must be four digits.")
+    if given.get("rating"):
+        try:
+            r = float(given["rating"])
+        except ValueError:
+            sys.exit("--rating must be a number.")
+        if not (0.5 <= r <= 5 and (r * 2).is_integer()):
+            sys.exit("--rating must be 0.5 to 5 in half steps.")
+        if not row["rated_on"]:
+            row["rated_on"] = dt.date.today().isoformat()
+    if given.get("watched") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", given["watched"]):
+        sys.exit("--watched must be YYYY-MM-DD.")
+    for k, v in given.items():
+        col = fields[k]
+        if col == "rating" and not v:
+            row["rated_on"] = ""
+        if not args.watchlist and col == "filename":
+            row["format"] = "image/jpeg" if v else ""
+        row[col] = v
+    store.save()
+    print(f"Updated “{row['title']}” in the {'watchlist' if args.watchlist else 'log'}: "
+          + ", ".join(k.replace("set_", "") for k in given) + ".")
+
+
 def tmdb(path, key, **params):
     params["api_key"] = key
     url = f"https://api.themoviedb.org/3/{path}?{urllib.parse.urlencode(params)}"
@@ -1001,6 +1054,18 @@ def main():
     s.add_argument("--image", help="URL of a still or poster (replaces any other picture)")
     s.set_defaults(func=cmd_watched)
 
+    s = sub.add_parser("edit", help="change a film's details (log by default, --watchlist for the list)")
+    s.add_argument("title", help="current title")
+    s.add_argument("--year", help="current year, to tell films apart")
+    s.add_argument("--id", help="objectid of a log film (overrides title/year)")
+    s.add_argument("--watchlist", action="store_true", help="edit a watchlist film")
+    s.add_argument("--set-title", dest="set_title")
+    s.add_argument("--set-year", dest="set_year")
+    for name in ("director", "country", "rating", "review", "tags", "url", "image", "note", "runtime"):
+        s.add_argument("--" + name)
+    s.add_argument("--watched", help="date watched, YYYY-MM-DD (log)")
+    s.set_defaults(func=cmd_edit)
+
     s = sub.add_parser("set-image", help="give a film (log first, then watchlist) a picture by URL")
     s.add_argument("title")
     s.add_argument("url")
@@ -1048,7 +1113,7 @@ def main():
     s.set_defaults(func=cmd_stats)
 
     args = p.parse_args()
-    if getattr(args, "rating", None) is not None and not 0.5 <= args.rating <= 5:
+    if isinstance(getattr(args, "rating", None), float) and not 0.5 <= args.rating <= 5:   # edit checks its own
         sys.exit("--rating must be between 0.5 and 5")
     args.func(args)
 
