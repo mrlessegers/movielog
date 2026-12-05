@@ -1,0 +1,58 @@
+{%- comment -%}
+  Color mode switcher: Classic (default), Dark, Light. Styles in _sass/_color-modes.scss;
+  the saved choice is applied early by the script in _includes/head/head.html.
+{%- endcomment -%}
+<div class="dropdown theme-switch">
+    <button class="theme-switch-btn dropdown-toggle" id="theme-switch" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Color mode: Classic">
+        <span class="theme-swatch theme-swatch-classic" id="theme-switch-swatch" aria-hidden="true"></span>
+        <span id="theme-switch-label">Classic</span>
+    </button>
+    <div class="dropdown-menu dropdown-menu-end theme-menu" role="menu" aria-labelledby="theme-switch">
+        <button type="button" class="dropdown-item theme-option" role="menuitemradio" aria-checked="true" data-theme-value="classic">
+            <span class="theme-swatch theme-swatch-classic" aria-hidden="true"></span>
+            <span class="theme-option-text"><span class="theme-option-name">Classic</span><span class="theme-option-desc">Warm paper and oxblood</span></span>
+            <span class="theme-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="dropdown-item theme-option" role="menuitemradio" aria-checked="false" data-theme-value="dark">
+            <span class="theme-swatch theme-swatch-dark" aria-hidden="true"></span>
+            <span class="theme-option-text"><span class="theme-option-name">Dark</span><span class="theme-option-desc">Easy on the eyes at night</span></span>
+            <span class="theme-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="dropdown-item theme-option" role="menuitemradio" aria-checked="false" data-theme-value="light">
+            <span class="theme-swatch theme-swatch-light" aria-hidden="true"></span>
+            <span class="theme-option-text"><span class="theme-option-name">Light</span><span class="theme-option-desc">Clean white and grey</span></span>
+            <span class="theme-check" aria-hidden="true"></span>
+        </button>
+    </div>
+</div>
+<script>
+(function () {
+  var KEY = 'movielog-theme', root = document.documentElement;
+  var names = { classic: 'Classic', dark: 'Dark', light: 'Light' };
+  var btn = document.getElementById('theme-switch');
+  var label = document.getElementById('theme-switch-label');
+  var swatch = document.getElementById('theme-switch-swatch');
+  var options = document.querySelectorAll('.theme-option');
+  function current() { return root.getAttribute('data-theme') || 'classic'; }
+  function show(mode) {
+    label.textContent = names[mode];
+    swatch.className = 'theme-swatch theme-swatch-' + mode;
+    btn.setAttribute('aria-label', 'Color mode: ' + names[mode]);
+    for (var i = 0; i < options.length; i++) {
+      options[i].setAttribute('aria-checked', options[i].getAttribute('data-theme-value') === mode ? 'true' : 'false');
+    }
+  }
+  function apply(mode) {
+    if (!names[mode]) mode = 'classic';
+    if (mode === 'classic') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', mode);
+    try { localStorage.setItem(KEY, mode); } catch (e) {}
+    show(mode);
+  }
+  for (var i = 0; i < options.length; i++) {
+    options[i].addEventListener('click', function () { apply(this.getAttribute('data-theme-value')); });
+  }
+  show(current());
+  // allow transitions only after the first paint, so the saved mode does not fade in
+  window.requestAnimationFrame(function () { root.classList.add('theme-ready'); });
+})();
+</script>

@@ -1,0 +1,174 @@
+/*
+    Color modes
+    Three looks for the site, picked with the switcher in the nav bar and kept in localStorage:
+      classic  - the warm paper and oxblood design (the default, no attribute needed)
+      dark     - warm charcoal, for watching-at-night reading
+      light    - clean white and cool greys
+    The design is built on the CSS variables in _custom.scss, so each mode mostly swaps
+    those variables; the rest of this file fixes the few colors written out directly.
+    Keep this file ASCII only (the Vercel build reads SCSS as US-ASCII).
+*/
+
+/* ---------- dark ---------- */
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #17140f;
+    --paper-deep: #221e18;
+    --card: #1f1b16;
+    --ink: #ece4d6;
+    --ink-soft: #b8ad9b;
+    --ink-faint: #8f8577;
+    --rule: #3a332a;
+    --rule-strong: #574c3f;
+    --accent: #d9725c;
+    --accent-deep: #f0937e;
+    --accent-wash: #3a221c;
+    --green: #8fbf98;
+    --green-wash: #1f2e23;
+    --gold: #dcb25a;
+    --gold-wash: #342a12;
+    --blue: #93b6d3;
+    --blue-wash: #1c2732;
+    --shadow-still: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 20px -8px rgba(0, 0, 0, .7);
+    --nav-bg: rgba(23, 20, 15, .94);
+    --hover-wash: rgba(255, 255, 255, .06);
+    --focus-ring: rgba(217, 114, 92, .3);
+    --stripe: #2a251e;
+    --footer-bg: #0f0d0a;
+    --bs-body-bg: var(--paper);
+    --bs-body-color: var(--ink);
+}
+
+/* ---------- light ---------- */
+html[data-theme="light"] {
+    color-scheme: light;
+    --paper: #ffffff;
+    --paper-deep: #f1f3f5;
+    --card: #ffffff;
+    --ink: #16181b;
+    --ink-soft: #4b5159;
+    --ink-faint: #737a84;
+    --rule: #e3e6ea;
+    --rule-strong: #c6cbd2;
+    --accent: #b3261e;
+    --accent-deep: #8c1c16;
+    --accent-wash: #fdecea;
+    --green: #2f6b3f;
+    --green-wash: #e5f2e8;
+    --gold: #8a6100;
+    --gold-wash: #fbf1d6;
+    --blue: #2b5c85;
+    --blue-wash: #e4eef7;
+    --shadow-still: 0 1px 2px rgba(22, 24, 27, .12), 0 8px 20px -8px rgba(22, 24, 27, .25);
+    --nav-bg: rgba(255, 255, 255, .94);
+    --hover-wash: rgba(22, 24, 27, .05);
+    --focus-ring: rgba(179, 38, 30, .15);
+    --stripe: #e7eaee;
+    --footer-bg: #16181b;
+    --bs-body-bg: var(--paper);
+    --bs-body-color: var(--ink);
+}
+
+/* ---------- colors written out in _custom.scss, per mode ---------- */
+html[data-theme] .navbar.site-nav { background-color: var(--nav-bg); }
+html[data-theme] .site-nav .nav-link:hover,
+html[data-theme] .site-nav .nav-link:focus-visible,
+html[data-theme] .site-nav .nav-link.show { background: var(--hover-wash); }
+html[data-theme] .film-still-blank { background: repeating-linear-gradient(90deg, var(--paper-deep) 0 14px, var(--stripe) 14px 28px); }
+html[data-theme] .form-control:focus,
+html[data-theme] .form-select:focus { background-color: var(--card); color: var(--ink); box-shadow: 0 0 0 3px var(--focus-ring); }
+html[data-theme] .form-check-input:focus,
+html[data-theme] .site-nav .navbar-toggler:focus { box-shadow: 0 0 0 3px var(--focus-ring); }
+html[data-theme] .btn-light:hover,
+html[data-theme] .btn-light:focus { background-color: var(--paper-deep); }
+html[data-theme] .site-footer { background-color: var(--footer-bg); }
+html[data-theme] .table { --bs-table-striped-bg: var(--hover-wash); --bs-table-striped-color: var(--ink); --bs-table-hover-color: var(--ink); }
+html[data-theme] #item-table { --bs-table-striped-bg: var(--hover-wash); }
+html[data-theme] .browse-pill { border-color: var(--rule-strong); }
+
+/* dark only: pieces that assume a light page */
+html[data-theme="dark"] .site-footer { border-top: 1px solid var(--rule); }
+html[data-theme="dark"] #scroll-to-top { background-color: var(--paper-deep); border-color: var(--rule-strong); color: var(--ink); }
+html[data-theme="dark"] .navbar-toggler-icon { filter: invert(1) brightness(.9); }
+html[data-theme="dark"] .dropdown-item,
+html[data-theme="dark"] .list-group-item,
+html[data-theme="dark"] .modal-content,
+html[data-theme="dark"] .page-link { color: var(--ink); }
+html[data-theme="dark"] .modal-content,
+html[data-theme="dark"] .list-group-item,
+html[data-theme="dark"] .popover,
+html[data-theme="dark"] .accordion-item,
+html[data-theme="dark"] .accordion-button { background-color: var(--card); border-color: var(--rule); color: var(--ink); }
+html[data-theme="dark"] .btn-close { filter: invert(1); }
+html[data-theme="dark"] .bg-white { background-color: var(--card) !important; }
+html[data-theme="dark"] .text-body,
+html[data-theme="dark"] .text-black { color: var(--ink) !important; }
+html[data-theme="dark"] .border,
+html[data-theme="dark"] .border-top,
+html[data-theme="dark"] .border-bottom { border-color: var(--rule) !important; }
+html[data-theme="dark"] .form-select { background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23b8ad9b' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e"); }
+html[data-theme="dark"] .leaflet-container { background: var(--paper-deep); }
+
+/* ---------- the switcher ---------- */
+.theme-switch { display: inline-flex; align-items: center; margin-left: .75rem; }
+.theme-switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    font-family: var(--font-mono);
+    font-size: .72rem;
+    font-weight: 500;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    background: transparent;
+    border: 1px solid var(--rule-strong);
+    border-radius: 999px;
+    padding: .38rem .7rem;
+    cursor: pointer;
+    transition: color .15s ease, border-color .15s ease, background-color .15s ease;
+}
+.theme-switch-btn:hover, .theme-switch-btn:focus-visible, .theme-switch-btn.show { color: var(--ink); border-color: var(--ink-soft); background: var(--card); }
+.theme-switch-btn::after { display: none; }
+.theme-swatch {
+    display: inline-block;
+    flex: none;
+    width: .9rem;
+    height: .9rem;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, .25);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25);
+}
+.theme-swatch-classic { background: linear-gradient(135deg, #f5efe3 0 50%, #8a2b1f 50% 100%); }
+.theme-swatch-dark { background: linear-gradient(135deg, #17140f 0 50%, #d9725c 50% 100%); }
+.theme-swatch-light { background: linear-gradient(135deg, #ffffff 0 50%, #b3261e 50% 100%); }
+.theme-menu { min-width: 13.5rem; padding: .35rem; margin-top: .5rem !important; }
+.theme-option {
+    display: flex !important;
+    align-items: center;
+    gap: .65rem;
+    padding: .5rem .65rem !important;
+    border-radius: var(--radius);
+    color: var(--ink) !important;
+    background: transparent;
+    border: 0;
+    width: 100%;
+    text-align: left;
+}
+.theme-option-text { display: flex; flex-direction: column; line-height: 1.2; }
+.theme-option-name { font-family: var(--font-display); font-weight: 600; font-size: 1rem; }
+.theme-option-desc { font-size: .82rem; color: var(--ink-soft); }
+.theme-option:hover, .theme-option:focus { background-color: var(--paper-deep) !important; }
+.theme-option[aria-checked="true"] { background-color: var(--accent-wash) !important; }
+.theme-option[aria-checked="true"] .theme-option-name { color: var(--accent); }
+.theme-option .theme-check { margin-left: auto; width: .5rem; height: .85rem; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(45deg) translate(-.1rem, -.1rem); visibility: hidden; }
+.theme-option[aria-checked="true"] .theme-check { visibility: visible; }
+@media (max-width: 991.98px) {
+    .theme-switch { margin: .75rem 0 0; }
+}
+
+/* smooth the change, but not on first paint */
+html.theme-ready body,
+html.theme-ready .site-nav,
+html.theme-ready .card,
+html.theme-ready .site-footer { transition: background-color .25s ease, color .25s ease, border-color .25s ease; }
