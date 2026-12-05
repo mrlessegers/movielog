@@ -28,6 +28,22 @@ python3 scripts/movielog.py stats
 Ratings go from 0.5 to 5 in half stars, like Letterboxd.
 You can also edit either CSV directly on GitHub; the script fills in the derived columns (`stars`, `subject` decade, `objectid`) the next time it runs.
 
+## Reviews
+
+Reviews live in the `review` column of `_data/movies.csv` and appear on each film's page and on the
+[Reviews](https://mrlessegers.github.io/movielog/reviews.html) page (filter essays/notes, rating, source, year; sort by date, rating or length).
+
+```sh
+python3 scripts/movielog.py review "Yi Yi" --year 2000 --text "A short note."     # add or replace
+python3 scripts/movielog.py review "Yi Yi" --year 2000 --file essay.md            # longer text from a file
+python3 scripts/movielog.py review "Yi Yi" --year 2000 --append --text "More."    # add a paragraph
+python3 scripts/movielog.py review "Yi Yi" --year 2000 --remove                   # delete it
+python3 scripts/movielog.py reviews                    # list reviews, newest first
+python3 scripts/movielog.py reviews --todo --min 4.5   # highly rated films still without a review
+```
+
+Blank lines separate paragraphs. Letterboxd-style `<em>`/`<strong>` and links are kept.
+
 ## Film stills
 
 Each MUBI film shows a still loaded from MUBI's image server. The IDs come from `imports/mubi-ids.txt`, which lists one MUBI film ID per row of the ratings CSV, in the same order. They are applied with:

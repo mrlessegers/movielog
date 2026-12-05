@@ -1,0 +1,39 @@
+<script>
+/* Shared review formatting for film pages, the Reviews page and the home page.
+   Reviews come from MUBI (plain text) and Letterboxd (some HTML): keep italics, bold and links; drop other tags. */
+window.movielogReview = (function () {
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function clean(text) {
+    var t = String(text || '').replace(/\r/g, '');
+    return t.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<\/a>/gi, '$1');   // links become their URL
+  }
+  function inline(t) {
+    t = esc(t);
+    t = t.replace(/&#60;(\/?)(em|strong|i|b)&#62;/gi, '<$1$2>');                    // allow simple emphasis
+    t = t.replace(/&#60;\/?[a-z][^&]*?&#62;/gi, '');                                // strip other tags
+    return t.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, function (u) {
+      var shown = u.replace(/^https?:\/\/(www\.)?/, '');
+      if (shown.length > 48) shown = shown.slice(0, 45) + '…';
+      return '<a href="' + u + '" target="_blank" rel="noopener">' + shown + '</a>';
+    });
+  }
+  function html(text) {
+    return clean(text).split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean)
+      .map(function (p) { return '<p>' + inline(p).replace(/\n/g, '<br>') + '</p>'; }).join('');
+  }
+  function plain(text) {
+    return clean(text).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  }
+  function words(text) { var p = plain(text); return p ? p.split(' ').length : 0; }
+  /* first n words as one paragraph, cut at a sentence end when one is near */
+  function excerpt(text, n) {
+    var w = plain(text).split(' ');
+    if (w.length <= n) return { html: html(text), cut: false };
+    var s = w.slice(0, n).join(' ');
+    var stop = Math.max(s.lastIndexOf('. '), s.lastIndexOf('? '), s.lastIndexOf('! '));
+    if (stop > s.length * 0.6) s = s.slice(0, stop + 1); else s += '…';
+    return { html: '<p>' + inline(s) + '</p>', cut: true };
+  }
+  return { html: html, plain: plain, words: words, excerpt: excerpt, esc: esc };
+})();
+</script>

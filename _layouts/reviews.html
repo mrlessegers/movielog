@@ -1,0 +1,208 @@
+---
+# Reviews: every film with a written review, filterable and sortable; reads assets/data/films.json
+layout: default
+---
+<style>
+  .rv-head { display: grid; gap: 1.5rem; align-items: end; margin-bottom: 1.5rem; }
+  @media (min-width: 992px) { .rv-head { grid-template-columns: 1fr auto; } }
+  .rv-kinds { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 999px; overflow: hidden; }
+  .rv-kinds button { all: unset; cursor: pointer; font-family: var(--font-mono); font-size: .74rem; letter-spacing: .04em; padding: .4rem .9rem; color: var(--ink-soft); }
+  .rv-kinds button + button { border-left: 1px solid var(--rule-strong); }
+  .rv-kinds button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .rv-kinds button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .rv-controls { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; }
+  .rv-controls .form-select { width: auto; }
+  .rv-years { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0 0 2rem; padding: 0; list-style: none; }
+  .rv-years button { all: unset; cursor: pointer; font-family: var(--font-mono); font-size: .72rem; padding: .2rem .55rem; border-radius: 999px; border: 1px solid var(--rule); color: var(--ink-soft); background: var(--card); }
+  .rv-years button:hover, .rv-years button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .rv-years button[aria-pressed="true"] { background: var(--accent-wash); }
+  .rv-years .tl-count { margin-left: .25rem; }
+  .rv-list { list-style: none; margin: 0; padding: 0; }
+  .rv-item { display: grid; gap: 1rem 1.75rem; padding: 2rem 0; border-top: 1px solid var(--rule-strong); }
+  @media (min-width: 768px) { .rv-item { grid-template-columns: 15rem minmax(0, 1fr); } }
+  .rv-item:first-child { border-top: 3px double var(--ink); }
+  .rv-still { display: block; }
+  .rv-still img, .rv-still .film-still-blank { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 2px; box-shadow: var(--shadow-still); display: flex; }
+  .rv-title { font-family: var(--font-display); font-weight: 600; font-size: 1.55rem; line-height: 1.15; margin: 0; }
+  .rv-title a { color: var(--ink); }
+  .rv-title a:hover { color: var(--accent); text-decoration: none; }
+  .rv-by { color: var(--ink-soft); margin: .2rem 0 .5rem; }
+  .rv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; font-family: var(--font-mono); font-size: .72rem; color: var(--ink-faint); margin-bottom: .9rem; }
+  .rv-meta .stars { font-family: var(--font-body); font-size: 1rem; }
+  .rv-meta .status { margin: 0; }
+  .rv-body { max-width: 44rem; }
+  .rv-body p { margin: 0 0 .9rem; }
+  .rv-item.is-short .rv-body { font-family: var(--font-display); font-size: 1.3rem; line-height: 1.4; }
+  .rv-item.is-short .rv-body p::before { content: "“"; color: var(--rule-strong); margin-right: .05em; }
+  .rv-item.is-short .rv-body p:last-child::after { content: "”"; color: var(--rule-strong); margin-left: .05em; }
+  .rv-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; }
+  .rv-actions button { all: unset; cursor: pointer; color: var(--accent); }
+  .rv-actions button:hover { text-decoration: underline; }
+  .rv-more { text-align: center; padding: 2rem 0 0; }
+</style>
+
+<div class="container py-4">
+  <header class="rv-head">
+    <div>
+      <p class="eyebrow mb-1">Reviews</p>
+      <h1 class="mb-2">Writing on films</h1>
+      <p class="lede mb-0" id="rv-lede">Every film I wrote something about, from one-line notes to long essays.</p>
+    </div>
+    <div class="rv-kinds" role="group" aria-label="Kind of review">
+      <button type="button" data-kind="all" aria-pressed="true">All</button>
+      <button type="button" data-kind="essay" aria-pressed="false">Essays</button>
+      <button type="button" data-kind="note" aria-pressed="false">Notes</button>
+    </div>
+  </header>
+
+  <div class="browse-toolbar">
+    <div class="browse-search">
+      <label for="rv-q" class="visually-hidden">Search reviews</label>
+      <input id="rv-q" type="search" class="form-control" placeholder="Search titles, directors and the reviews themselves…">
+    </div>
+    <div class="rv-controls">
+      <label class="visually-hidden" for="rv-min">Minimum rating</label>
+      <select id="rv-min" class="form-select form-select-sm">
+        <option value="0">Any rating</option><option value="3">★★★ and up</option><option value="4">★★★★ and up</option><option value="5">★★★★★ only</option>
+      </select>
+      <label class="visually-hidden" for="rv-src">Logged on</label>
+      <select id="rv-src" class="form-select form-select-sm">
+        <option value="">MUBI &amp; Letterboxd</option><option value="MUBI">MUBI</option><option value="Letterboxd">Letterboxd</option>
+      </select>
+      <label class="visually-hidden" for="rv-sort">Sort</label>
+      <select id="rv-sort" class="form-select form-select-sm">
+        <option value="new">Newest first</option><option value="old">Oldest first</option><option value="rating">Highest rated</option><option value="long">Longest first</option>
+      </select>
+      <span class="browse-count" id="rv-count" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <ul class="rv-years" id="rv-years" aria-label="Year watched"></ul>
+  <ol class="rv-list" id="rv-list"><li class="py-5 text-center"><div class="spinner-border" role="status"><span class="visually-hidden">Loading reviews…</span></div></li></ol>
+  <div class="rv-more" id="rv-more" hidden><button type="button" class="btn btn-outline-secondary" id="rv-more-btn">Show more reviews</button></div>
+</div>
+
+{% include js/review-format.html %}
+<script>
+(function () {
+  var DATA_URL = {{ '/assets/data/films.json' | relative_url | jsonify }};
+  var ITEM = {{ '/item.html?id=' | relative_url | jsonify }};
+  var R = window.movielogReview, esc = R.esc;
+  var ESSAY = 150, EXCERPT = 90, PAGE = 30;
+  var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var $ = function (id) { return document.getElementById(id); };
+  var reviews = [], shown = PAGE;
+  var state = { kind: 'all', q: '', min: 0, src: '', sort: 'new', year: '' };
+
+  function date(d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? parseInt(m[3], 10) + ' ' + MONTHS[m[2] - 1] + ' ' + m[1] : ''; }
+  function stars(r) { r = parseFloat(r); return isNaN(r) ? '' : '★'.repeat(Math.floor(r)) + (r % 1 >= .5 ? '½' : ''); }
+  function fold(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+
+  // state lives in the address bar so a filtered view can be shared
+  function readUrl() {
+    var p = new URLSearchParams(location.search);
+    if (['essay', 'note'].indexOf(p.get('kind')) >= 0) state.kind = p.get('kind');
+    state.q = p.get('q') || ''; state.min = parseFloat(p.get('min')) || 0;
+    state.src = ['MUBI', 'Letterboxd'].indexOf(p.get('src')) >= 0 ? p.get('src') : '';
+    state.sort = ['old', 'rating', 'long'].indexOf(p.get('sort')) >= 0 ? p.get('sort') : 'new';
+    state.year = p.get('year') || '';
+  }
+  function writeUrl() {
+    var p = new URLSearchParams();
+    if (state.kind !== 'all') p.set('kind', state.kind);
+    if (state.q) p.set('q', state.q);
+    if (state.min) p.set('min', state.min);
+    if (state.src) p.set('src', state.src);
+    if (state.sort !== 'new') p.set('sort', state.sort);
+    if (state.year) p.set('year', state.year);
+    var qs = p.toString();
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+  }
+
+  function matches(r, ignoreYear) {
+    if (state.kind === 'essay' && r.words < ESSAY) return false;
+    if (state.kind === 'note' && r.words >= ESSAY) return false;
+    if (state.min && !(parseFloat(r.rating) >= state.min)) return false;
+    if (state.src && r.source.indexOf(state.src) < 0) return false;
+    if (!ignoreYear && state.year && r.watched.slice(0, 4) !== state.year) return false;
+    if (state.q) { var q = fold(state.q); if (r.hay.indexOf(q) < 0) return false; }
+    return true;
+  }
+  var SORTS = {
+    'new': function (a, b) { return a.watched < b.watched ? 1 : a.watched > b.watched ? -1 : 0; },
+    'old': function (a, b) { return a.watched < b.watched ? -1 : a.watched > b.watched ? 1 : 0; },
+    'rating': function (a, b) { return (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0) || SORTS['new'](a, b); },
+    'long': function (a, b) { return b.words - a.words; }
+  };
+
+  function item(r) {
+    var short = r.words < 40, ex = R.excerpt(r.review, EXCERPT);
+    var src = r.source.split(';').map(function (s) { s = s.trim(); return s ? '<span class="status ' + (/mubi/i.test(s) ? 'status-m' : 'status-l') + '">' + esc(s) + '</span>' : ''; }).join('');
+    var still = r.image
+      ? '<img loading="lazy" src="' + esc(r.image.replace('size=800x', 'size=400x')) + '" alt="">'
+      : '<span class="film-still-blank" aria-hidden="true">' + esc(r.year) + '</span>';
+    var by = [String(r.creator || '').split(';')[0], r.year, r.country].filter(Boolean).map(esc).join(' · ');
+    return '<li class="rv-item' + (short ? ' is-short' : '') + '" data-id="' + esc(r.id) + '">' +
+      '<a class="rv-still" href="' + ITEM + encodeURIComponent(r.id) + '" tabindex="-1" aria-hidden="true">' + still + '</a>' +
+      '<article><h2 class="rv-title"><a href="' + ITEM + encodeURIComponent(r.id) + '">' + esc(r.title) + '</a></h2>' +
+      '<p class="rv-by">' + by + '</p>' +
+      '<div class="rv-meta">' + (r.rating ? '<span class="stars" aria-label="' + esc(r.rating) + ' stars">' + stars(r.rating) + '</span>' : '') +
+        (r.watched ? '<span>watched ' + date(r.watched) + '</span>' : '') + '<span>' + r.words.toLocaleString() + (r.words === 1 ? ' word' : ' words') + '</span>' + src + '</div>' +
+      '<div class="rv-body">' + ex.html + '</div>' +
+      '<div class="rv-actions">' + (ex.cut ? '<button type="button" data-expand aria-expanded="false">Continue reading ↓</button>' : '') +
+        '<a href="' + ITEM + encodeURIComponent(r.id) + '">Film record →</a></div>' +
+      '</article></li>';
+  }
+
+  function render(keepPage) {
+    writeUrl();
+    if (!keepPage) shown = PAGE;
+    document.querySelectorAll('.rv-kinds button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.kind === state.kind)); });
+
+    // year chips reflect the other filters
+    var years = {};
+    reviews.forEach(function (r) { if (matches(r, true)) { var y = r.watched.slice(0, 4) || '?'; years[y] = (years[y] || 0) + 1; } });
+    var ys = Object.keys(years).sort().reverse();
+    $('rv-years').innerHTML = '<li><button type="button" data-year="" aria-pressed="' + (!state.year) + '">All years</button></li>' +
+      ys.map(function (y) { return '<li><button type="button" data-year="' + y + '" aria-pressed="' + (state.year === y) + '">' + y + '<span class="tl-count">' + years[y] + '</span></button></li>'; }).join('');
+
+    var list = reviews.filter(function (r) { return matches(r); }).sort(SORTS[state.sort]);
+    $('rv-count').innerHTML = '<strong>' + list.length + '</strong> ' + (list.length === 1 ? 'review' : 'reviews');
+    $('rv-list').innerHTML = list.length ? list.slice(0, shown).map(item).join('') :
+      '<li class="py-5 text-center text-muted">No reviews match. Try another year or clear the search.</li>';
+    $('rv-more').hidden = list.length <= shown;
+    $('rv-more-btn').textContent = 'Show more reviews (' + (list.length - shown) + ' left)';
+  }
+
+  // events
+  document.querySelector('.rv-kinds').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { state.kind = b.dataset.kind; render(); } });
+  $('rv-years').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { state.year = b.dataset.year; render(); } });
+  var t; $('rv-q').addEventListener('input', function (e) { clearTimeout(t); t = setTimeout(function () { state.q = e.target.value.trim(); render(); }, 200); });
+  $('rv-min').addEventListener('change', function (e) { state.min = parseFloat(e.target.value) || 0; render(); });
+  $('rv-src').addEventListener('change', function (e) { state.src = e.target.value; render(); });
+  $('rv-sort').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+  $('rv-more-btn').addEventListener('click', function () { shown += PAGE; render(true); });
+  $('rv-list').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-expand]'); if (!b) return;
+    var li = b.closest('.rv-item'), r = reviews.find(function (x) { return x.id === li.dataset.id; });
+    var open = b.getAttribute('aria-expanded') === 'true';
+    li.querySelector('.rv-body').innerHTML = open ? R.excerpt(r.review, EXCERPT).html : R.html(r.review);
+    b.setAttribute('aria-expanded', String(!open));
+    b.textContent = open ? 'Continue reading ↓' : 'Show less ↑';
+    if (open) li.scrollIntoView({ block: 'nearest' });
+  });
+
+  readUrl();
+  $('rv-q').value = state.q; $('rv-min').value = String(state.min); $('rv-src').value = state.src; $('rv-sort').value = state.sort;
+  fetch(DATA_URL).then(function (r) { return r.json(); }).then(function (films) {
+    reviews = films.filter(function (f) { return f.review && f.review.trim(); }).map(function (f) {
+      f.words = R.words(f.review);
+      f.hay = fold(f.title + ' ' + f.creator + ' ' + f.country + ' ' + R.plain(f.review));
+      return f;
+    });
+    var essays = reviews.filter(function (r) { return r.words >= ESSAY; }).length;
+    $('rv-lede').textContent = reviews.length + ' films I wrote something about: ' + essays + ' longer essays and ' + (reviews.length - essays) + ' short notes.';
+    render();
+  }).catch(function () { $('rv-list').innerHTML = '<li class="py-5 text-center text-muted">Could not load the reviews.</li>'; });
+})();
+</script>

@@ -4,6 +4,7 @@ layout: default
 ---
 {%- assign films = site.data[site.metadata] | where_exp: 'f','f.objectid' -%}
 {%- assign by_watched = films | sort: 'watched' | reverse -%}
+{%- assign reviewed = films | where_exp: 'f', 'f.review.size > 0' | sort: 'watched' | reverse -%}
 {%- assign five = films | where: 'rating', '5' | sort: 'watched' | reverse -%}
 {%- assign watched_years = films | map: 'watched' | compact | sort -%}
 {%- assign first_year = watched_years | first | slice: 0, 4 -%}
@@ -48,6 +49,22 @@ layout: default
     <ul class="film-grid">
       {%- for f in by_watched limit: 8 -%}{% include index/film-card.html film=f %}{%- endfor -%}
     </ul>
+  </section>
+
+
+  <section class="home-section" aria-labelledby="reviews-heading">
+    <div class="home-section-head">
+      <h2 id="reviews-heading">From the reviews</h2>
+      <a class="section-link" href="{{ '/reviews.html' | relative_url }}">All {% include num.html n=reviewed.size %} reviews &rarr;</a>
+    </div>
+    <div class="home-reviews">
+      {%- for f in reviewed limit: 3 -%}
+      <figure class="home-review">
+        <blockquote><p>{{ f.review | strip_html | normalize_whitespace | truncatewords: 45, "…" }}</p></blockquote>
+        <figcaption><a href="{{ '/item.html?id=' | append: f.objectid | relative_url }}">{{ f.title }}</a> <span class="text-muted">&middot; {{ f.creator | split: ';' | first }}, {{ f.date }}</span>{% if f.stars %} <span class="stars">{{ f.stars }}</span>{% endif %}</figcaption>
+      </figure>
+      {%- endfor -%}
+    </div>
   </section>
 
   <section class="home-section" aria-labelledby="five-heading">

@@ -564,6 +564,63 @@ def cmd_export_letterboxd(args):
     print(f"Wrote {len(rows)} films to {args.out}. Import at https://letterboxd.com/import/")
 
 
+def _review_words(text):
+    return len(re.sub(r"<[^>]+>", " ", text or "").split())
+
+
+def cmd_review(args):
+    """Add, replace, extend or remove the review of a film already in the log."""
+    store = Store()
+    m = find(store.movies, args.title, args.year)
+    if m is None:
+        sys.exit(f"“{args.title}” isn't in the log. Log it first with: movielog.py watched \"{args.title}\"")
+    if args.remove:
+        m["review"] = ""
+        store.save()
+        print(f"Removed the review of “{m['title']}” ({m['date']}).")
+        return
+    if args.file:
+        text = sys.stdin.read() if args.file == "-" else open(args.file, encoding="utf-8").read()
+    else:
+        text = args.text or ""
+    text = text.strip()
+    if not text and args.rating is None:
+        sys.exit("Give the review with --text \"...\" or --file review.md (use --file - to read from stdin).")
+    if text:
+        if args.append and m["review"].strip():
+            m["review"] = m["review"].rstrip() + "\n\n" + text
+        else:
+            m["review"] = text
+    if args.rating is not None:
+        m["rating"] = str(args.rating)
+        m["rated_on"] = args.date
+    store.save()
+    words = _review_words(m["review"])
+    print(f"{'Updated' if text else 'Rated'} “{m['title']}” ({m['date']}): {words} words"
+          f"{', ' + m['stars'] if m['stars'] else ''}.")
+
+
+def cmd_reviews(args):
+    """List reviews, or (with --todo) recently watched films that have none yet."""
+    store = Store()
+    films = store.movies                     # already ordered by watch date, newest first
+    if args.todo:
+        rows = [m for m in films if not m["review"].strip()
+                and (args.min is None or (m["rating"] and float(m["rating"]) >= args.min))]
+        print(f"{len(rows)} films without a review" + (f" rated {args.min}+" if args.min else "") + ":")
+    else:
+        rows = [m for m in films if m["review"].strip()]
+        if args.min is not None:
+            rows = [m for m in rows if m["rating"] and float(m["rating"]) >= args.min]
+        essays = sum(1 for m in rows if _review_words(m["review"]) >= 150)
+        print(f"{len(rows)} reviews ({essays} of 150+ words):")
+    for m in rows[: args.limit]:
+        extra = "" if args.todo else f"  {_review_words(m['review'])} words"
+        print(f"  {m['watched'] or '----------'}  {m['stars']:<6} {m['title']} ({m['date']}){extra}")
+    if len(rows) > args.limit:
+        print(f"  … and {len(rows) - args.limit} more (use --limit)")
+
+
 def cmd_fix_titles(args):
     """Title-case films whose titles are entirely in capitals (as MUBI exports them)."""
     store = Store()
@@ -650,6 +707,23 @@ def main():
     s.add_argument("--include-letterboxd", action="store_true",
                    help="also include films that came from Letterboxd")
     s.set_defaults(func=cmd_export_letterboxd)
+
+    s = sub.add_parser("review", help="add, replace, extend or remove a film's review")
+    s.add_argument("title")
+    s.add_argument("--year")
+    s.add_argument("--text", help="the review text")
+    s.add_argument("--file", help="read the review from a text/markdown file (- for stdin)")
+    s.add_argument("--append", action="store_true", help="add to the existing review instead of replacing it")
+    s.add_argument("--remove", action="store_true", help="delete the review")
+    s.add_argument("--rating", type=float, help="also set the rating, 0.5 to 5")
+    s.add_argument("--date", default=dt.date.today().isoformat(), help="rating date when --rating is given")
+    s.set_defaults(func=cmd_review)
+
+    s = sub.add_parser("reviews", help="list reviews, or films still waiting for one (--todo)")
+    s.add_argument("--todo", action="store_true", help="list films without a review instead")
+    s.add_argument("--min", type=float, help="only films rated at least this")
+    s.add_argument("--limit", type=int, default=25)
+    s.set_defaults(func=cmd_reviews)
 
     s = sub.add_parser("fix-titles", help="title-case titles that are entirely in capitals")
     s.add_argument("-v", "--verbose", action="store_true")

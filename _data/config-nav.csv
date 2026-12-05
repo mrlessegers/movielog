@@ -1,6 +1,7 @@
 display_name,stub,dropdown_parent
 Home,/
 Browse,/browse.html
+Reviews,/reviews.html
 Watchlist,/watchlist.html
 Directors,/subjects.html
 Countries,/locations.html

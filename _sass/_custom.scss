@@ -355,3 +355,15 @@ main .container > h2:first-child { font-size: 2.2rem; margin-bottom: 1rem; }
 .search-title:hover { color: var(--accent); }
 .search-excerpt { margin: .4rem 0 0; color: var(--ink-soft); }
 mark { background: var(--gold-wash); color: var(--ink); padding: 0 .1em; }
+
+/* home: latest reviews */
+.home-reviews { display: grid; gap: 1.5rem; }
+@media (min-width: 992px) { .home-reviews { grid-template-columns: repeat(3, 1fr); } }
+.home-review { margin: 0; padding: 1.25rem 1.4rem; background: var(--card); border: 1px solid var(--rule); border-top: 3px solid var(--accent); border-radius: var(--radius); display: flex; flex-direction: column; justify-content: space-between; }
+.home-review blockquote { margin: 0 0 1rem; font-family: var(--font-display); font-size: 1.12rem; line-height: 1.45; }
+.home-review blockquote p::before { content: "“"; color: var(--rule-strong); }
+.home-review blockquote p::after { content: "”"; color: var(--rule-strong); }
+.home-review figcaption { font-size: .95rem; }
+.home-review figcaption a { font-weight: 600; color: var(--ink); }
+.home-review figcaption a:hover { color: var(--accent); }
+.home-review .stars { font-size: .85rem; }

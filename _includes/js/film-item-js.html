@@ -1,3 +1,4 @@
+{% include js/review-format.html %}
 <script>
 (function () {
   var DATA_URL = {{ '/assets/data/films.json' | relative_url | jsonify }};
@@ -20,21 +21,7 @@
     return '★'.repeat(Math.floor(r)) + (r % 1 >= .5 ? '½' : '');
   }
 
-  // Reviews come from MUBI (plain text) and Letterboxd (some HTML). Keep italics/bold and links, drop the rest.
-  function reviewHtml(text) {
-    var t = String(text || '').replace(/\r/g, '');
-    t = t.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<\/a>/gi, '$1');   // links become their URL
-    t = esc(t);
-    t = t.replace(/&#60;(\/?)(em|strong|i|b)&#62;/gi, '<$1$2>');                    // allow simple emphasis
-    t = t.replace(/&#60;\/?[a-z][^&]*?&#62;/gi, '');                                // strip other tags
-    t = t.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, function (u) {
-      var shown = u.replace(/^https?:\/\/(www\.)?/, '');
-      if (shown.length > 48) shown = shown.slice(0, 45) + '…';
-      return '<a href="' + u + '" target="_blank" rel="noopener">' + shown + '</a>';
-    });
-    return t.split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean)
-      .map(function (p) { return '<p>' + p.replace(/\n/g, '<br>') + '</p>'; }).join('');
-  }
+  var reviewHtml = window.movielogReview.html;
 
   function row(label, value) {
     return value ? '<div class="meta-row"><dt>' + label + '</dt><dd>' + value + '</dd></div>' : '';
