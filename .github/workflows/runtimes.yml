@@ -1,0 +1,45 @@
+# Fills missing running times in _data/movies.csv and _data/watchlist.csv.
+# Run it from the Actions tab: "Fill running times" > Run workflow. Safe to run again; it only fills blanks.
+# Uses Wikidata and MUBI, which need no key, and TMDB too if the repository has a TMDB_API_KEY secret.
+name: Fill running times
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: movielog-data
+  cancel-in-progress: false
+
+jobs:
+  runtimes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Look up running times
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: python3 scripts/movielog.py runtimes | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add _data/movies.csv _data/watchlist.csv
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git commit -m "Fill running times"
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep 5
+          done
+          exit 1

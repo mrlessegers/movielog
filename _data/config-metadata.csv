@@ -3,6 +3,7 @@ title,Title,
 creator,Director,true
 date,Year,
 location,Country,true
+runtime,Running time (min),
 stars,Rating,
 watched,Watched,
 review,Review,

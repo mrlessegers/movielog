@@ -17,6 +17,11 @@
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '');
     return m ? parseInt(m[3], 10) + ' ' + MONTHS[parseInt(m[2], 10) - 1] + ' ' + m[1] : esc(d);
   }
+  function dur(m) {
+    m = parseInt(m, 10); if (!m) return '';
+    var h = Math.floor(m / 60), r = m % 60;
+    return (h ? h + ' h' + (r ? ' ' + r + ' min' : '') : m + ' min') + (h ? '<span class="meta-aside">' + m + ' min</span>' : '');
+  }
   function stars(r) {
     r = parseFloat(r); if (isNaN(r)) return '';
     return '★'.repeat(Math.floor(r)) + (r % 1 >= .5 ? '½' : '');
@@ -68,7 +73,8 @@
     html += section('Film',
       row(directors.length > 1 ? 'Directors' : 'Director', by) +
       row('Released', year ? '<a href="' + TIMELINE + '?by=release&amp;unit=year#g-' + esc(year) + '">' + esc(year) + '</a>' : '') +
-      row('Country', f.country ? '<a href="' + browse(f.country) + '">' + esc(f.country) + '</a>' : ''));
+      row('Country', f.country ? '<a href="' + browse(f.country) + '">' + esc(f.country) + '</a>' : '') +
+      row('Running time', dur(f.runtime)));
 
     var ratingHtml = f.rating ? '<span class="stars" aria-hidden="true">' + stars(f.rating) + '</span><span class="meta-aside">' + esc(f.rating) + ' / 5</span>' : '';
     var logged = sources.map(function (s) {

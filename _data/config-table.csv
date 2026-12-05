@@ -5,3 +5,4 @@ date,Year
 location,Country
 stars,Rating
 watched,Watched
+runtime,Minutes

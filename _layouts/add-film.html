@@ -26,6 +26,7 @@ layout: default
   .af-help summary { cursor: pointer; font-family: var(--font-mono); font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); }
   [data-only].d-none { display: none !important; }
   .af-photo { display: grid; grid-template-columns: 1fr 9rem; gap: .8rem; align-items: start; }
+  .af-form .input-group-text { background: var(--paper); color: var(--ink-soft); font-family: var(--font-mono); font-size: .75rem; }
   .af-preview { width: 9rem; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 2px; box-shadow: var(--shadow-still); background: var(--paper-deep); }
 </style>
 
@@ -42,14 +43,21 @@ layout: default
 
   <form class="af-form" id="af-form" novalidate>
     <div class="row g-3">
-      <div class="col-sm-8">
+      <div class="col-sm-6">
         <label for="af-title" class="form-label">Title</label>
         <input id="af-title" class="form-control" required autocomplete="off" list="af-known">
         <div class="af-warn" id="af-dup" aria-live="polite"></div>
       </div>
-      <div class="col-sm-4">
+      <div class="col-6 col-sm-3">
         <label for="af-year" class="form-label">Year</label>
         <input id="af-year" class="form-control" inputmode="numeric" pattern="\d{4}" maxlength="4" placeholder="1994">
+      </div>
+      <div class="col-6 col-sm-3" data-only="watched want edit-log edit-want">
+        <label for="af-runtime" class="form-label">Running time</label>
+        <div class="input-group">
+          <input id="af-runtime" class="form-control" inputmode="numeric" maxlength="4" placeholder="97" aria-describedby="af-runtime-unit">
+          <span class="input-group-text" id="af-runtime-unit">min</span>
+        </div>
       </div>
       <div class="col-sm-6" data-only="watched want edit-log edit-want">
         <label for="af-director" class="form-label">Director</label>
@@ -77,13 +85,9 @@ layout: default
         <textarea id="af-review" class="form-control" rows="4"></textarea>
       </div>
 
-      <div class="col-sm-8 d-none" data-only="want edit-want">
+      <div class="col-12 d-none" data-only="want edit-want">
         <label for="af-note" class="form-label">Note</label>
         <input id="af-note" class="form-control" placeholder="Why it's on the list">
-      </div>
-      <div class="col-sm-4 d-none" data-only="edit-want">
-        <label for="af-runtime" class="form-label">Runtime (min)</label>
-        <input id="af-runtime" class="form-control" inputmode="numeric" placeholder="97">
       </div>
       <div class="col-12">
         <label for="af-image" class="form-label">Photo: link to a still or poster (optional)</label>
@@ -204,9 +208,9 @@ layout: default
   }
   function current() {
     var v = function (id) { return $(id).value.trim(); };
-    var o = { title: v('af-title'), year: v('af-year'), director: v('af-director'), country: v('af-country'), url: v('af-url'), image: v('af-image') };
+    var o = { title: v('af-title'), year: v('af-year'), director: v('af-director'), country: v('af-country'), runtime: v('af-runtime'), url: v('af-url'), image: v('af-image') };
     if (EDIT.list === 'log') { o.rating = rating == null ? '' : String(rating); o.watched = v('af-date'); o.tags = v('af-tags'); o.review = $('af-review').value.trim(); }
-    else { o.note = v('af-note'); o.runtime = v('af-runtime'); }
+    else { o.note = v('af-note'); }
     return o;
   }
   function startEdit(p) {
@@ -230,7 +234,7 @@ layout: default
         if (!f) throw new Error('not found');
         if (list === 'log') {
           $('af-title').value = f.title; $('af-year').value = f.date; $('af-director').value = f.creator; $('af-country').value = f.location;
-          $('af-date').value = f.watched; $('af-review').value = f.review; $('af-url').value = f.letterboxd_url;
+          $('af-date').value = f.watched; $('af-review').value = f.review; $('af-runtime').value = f.runtime || ''; $('af-url').value = f.letterboxd_url;
           $('af-tags').value = f.subject.split(';').map(function (x) { return x.trim(); }).filter(function (x) { return x && !/^\d{4}s$/.test(x); }).join('; ');
           $('af-image').value = /image/.test(f.format) ? f.filename : '';
           rating = f.rating ? parseFloat(f.rating) : null;
@@ -264,6 +268,7 @@ layout: default
     if (v('af-image')) d.image = v('af-image');
     if (mode === 'set-image') return d;
     if (v('af-director')) d.director = v('af-director');
+    if (v('af-runtime')) d.runtime = v('af-runtime');
     if (v('af-url')) d.url = v('af-url');
     if (mode === 'watched') {
       if (rating != null) d.rating = rating;
@@ -281,11 +286,12 @@ layout: default
       if ('set_title' in d.set && !d.set.set_title) return 'The title can’t be empty.';
       if (d.set.set_year && !/^\d{4}$/.test(d.set.set_year)) return 'The year should be four digits.';
       if (d.set.image && !/^https:\/\/\S+$/.test(d.set.image)) return 'The photo link should start with https://.';
-      if (d.set.runtime && !/^\d+$/.test(d.set.runtime)) return 'Runtime should be a whole number of minutes.';
+      if (d.set.runtime && !/^\d+$/.test(d.set.runtime)) return 'Running time should be a whole number of minutes.';
       return '';
     }
     if (!d.title) return 'Give the film a title.';
     if (d.year && !/^\d{4}$/.test(d.year)) return 'The year should be four digits.';
+    if (d.runtime && !/^\d+$/.test(d.runtime)) return 'Running time should be a whole number of minutes.';
     if (mode === 'want' && hits(WANT).length) return 'That film is already on the watchlist.';
     if (d.image && !/^https:\/\/\S+$/.test(d.image)) return 'The photo link should start with https://.';
     if (mode === 'set-image' && !hits(LOG).length && !hits(WANT).length) return 'That film is in neither the log nor the watchlist.';
@@ -301,8 +307,8 @@ layout: default
       return c;
     }
     var map = d.action === 'watched'
-      ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['tags', 'tags'], ['review', 'review'], ['url', 'url'], ['image', 'image']]
-      : [['year', 'year'], ['director', 'director'], ['note', 'note'], ['url', 'url'], ['image', 'image']];
+      ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['runtime', 'runtime'], ['tags', 'tags'], ['review', 'review'], ['url', 'url'], ['image', 'image']]
+      : [['year', 'year'], ['director', 'director'], ['runtime', 'runtime'], ['note', 'note'], ['url', 'url'], ['image', 'image']];
     map.forEach(function (p) { if (d[p[0]] != null && d[p[0]] !== '') c += ' --' + p[1] + ' ' + q(d[p[0]]); });
     return c;
   }
