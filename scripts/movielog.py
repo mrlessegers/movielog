@@ -360,6 +360,52 @@ def _lb_files(path):
                     yield name, f.read()
 
 
+def cmd_import_mubi_watchlist(args):
+    """Add films from a MUBI watchlist CSV (title,year,director,mubi_url) that aren't watched or listed yet."""
+    store = Store()
+    by_url = {m["mubi_url"].rstrip("/").split("/films/")[-1]: m for m in store.movies if m["mubi_url"]}
+    wl_urls = {w["mubi_url"].rstrip("/").split("/films/")[-1] for w in store.watchlist if w["mubi_url"]}
+    with open(args.csv, newline="", encoding="utf-8-sig") as f:
+        rows = list(csv.DictReader(f))
+    added, seen, listed = [], [], 0
+    today = dt.date.today().isoformat()
+    for r in rows:
+        title = smart_title((r.get("title") or "").strip())
+        year = (r.get("year") or "").strip()
+        url = (r.get("mubi_url") or "").strip()
+        slug = url.rstrip("/").split("/films/")[-1] if url else ""
+        watched = by_url.get(slug) if slug else None
+        if watched is None and title:
+            watched = find(store.movies, title, year)
+        if watched is not None:
+            seen.append(f"{watched['title']} ({watched['date']})")
+            continue
+        if (slug and slug in wl_urls) or find(store.watchlist, title, year, year_key="year"):
+            hit = find(store.watchlist, title, year, year_key="year")
+            if hit is not None and url and not hit["mubi_url"]:
+                hit["mubi_url"] = url          # remember the MUBI page for a film already listed
+            listed += 1
+            continue
+        store.watchlist.append({k: "" for k in WATCH_FIELDS} | {
+            "title": title, "year": year, "director": (r.get("director") or "").replace(", ", "; ").strip(),
+            "added": args.date or today, "note": args.note or "", "mubi_url": url})
+        wl_urls.add(slug)
+        added.append(f"{title} ({year})" if year else title)
+    if not args.dry_run:
+        store.save()
+    print(f"MUBI watchlist: {len(rows)} films read.")
+    print(f"  {len(seen)} already watched (skipped)")
+    print(f"  {listed} already on the watchlist")
+    print(f"  {len(added)} {'would be ' if args.dry_run else ''}added")
+    if args.verbose:
+        for t in added:
+            print(f"    + {t}")
+        for t in seen:
+            print(f"    = watched: {t}")
+    if added and not args.dry_run:
+        print("Next: TMDB_API_KEY=... python3 scripts/movielog.py enrich --watchlist   (directors, countries, stills)")
+
+
 def cmd_import_letterboxd(args):
     files = dict(_lb_files(args.export))
     if not files:
@@ -729,6 +775,14 @@ def main():
     s.add_argument("csv", help="the MUBI ratings CSV")
     s.add_argument("ids", help="text file of MUBI film IDs, one per CSV row in order")
     s.set_defaults(func=cmd_mubi_stills)
+
+    s = sub.add_parser("import-mubi-watchlist", help="add films from a MUBI watchlist CSV (see scripts/mubi-watchlist-export.js)")
+    s.add_argument("csv")
+    s.add_argument("--date", help="date to record as added (default today)")
+    s.add_argument("--note", help="note for every film added, e.g. 'from MUBI'")
+    s.add_argument("--dry-run", action="store_true", help="show what would change without saving")
+    s.add_argument("-v", "--verbose", action="store_true")
+    s.set_defaults(func=cmd_import_mubi_watchlist)
 
     s = sub.add_parser("import-letterboxd", help="import a Letterboxd export (.zip or folder)")
     s.add_argument("export")

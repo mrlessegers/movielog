@@ -47,6 +47,22 @@ python3 scripts/movielog.py reviews --todo --min 4.5   # highly rated films stil
 
 Blank lines separate paragraphs. Letterboxd-style `<em>`/`<strong>` and links are kept.
 
+## Importing a MUBI watchlist
+
+MUBI loads watchlists in the browser, so export yours from your own signed-in browser:
+
+1. Open your watchlist on mubi.com, open the browser console, paste `scripts/mubi-watchlist-export.js` and press Enter.
+   It scrolls until every film is loaded and downloads `mubi-watchlist.csv`.
+2. Move the file into `imports/`, check what would change, then import:
+
+   ```sh
+   python3 scripts/movielog.py import-mubi-watchlist imports/mubi-watchlist.csv --dry-run -v
+   python3 scripts/movielog.py import-mubi-watchlist imports/mubi-watchlist.csv --note "from MUBI"
+   TMDB_API_KEY=... python3 scripts/movielog.py enrich --watchlist
+   ```
+
+Films you have already watched (matched by MUBI link, then title and year) and films already on the watchlist are skipped.
+
 ## Film stills
 
 Each MUBI film shows a still loaded from MUBI's image server. The IDs come from `imports/mubi-ids.txt`, which lists one MUBI film ID per row of the ratings CSV, in the same order. They are applied with:
