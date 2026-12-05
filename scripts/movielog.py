@@ -180,6 +180,19 @@ def finalize(row):
     return row
 
 
+def tmdb_ref(value):
+    """A TMDB id from what you paste: a themoviedb.org link to a film or series, "123", or "tv:123"."""
+    v = (value or "").strip()
+    m = re.search(r"themoviedb\.org/(?:[a-z]{2}(?:-[A-Z]{2})?/)?(movie|tv)/(\d+)", v) or re.fullmatch(r"(?:(tv):)?(\d+)", v)
+    if not m:
+        sys.exit(f"Not a TMDB link or id: {v!r}. Paste a link like https://www.themoviedb.org/movie/12345.")
+    return ("tv:" if m.group(1) == "tv" else "") + m.group(2)
+
+
+def _is_tmdb_image(url):
+    return "image.tmdb.org" in (url or "")
+
+
 def logged_on(value):
     """Tidy a "logged on" list (the source column): known services get their usual spelling."""
     known = {"mubi": "MUBI", "letterboxd": "Letterboxd"}
@@ -574,7 +587,7 @@ def cmd_want(args):
         sys.exit(f"“{args.title}” is already on the watchlist.")
     store.watchlist.append({"title": args.title, "year": args.year or "", "director": args.director or "",
                             "added": dt.date.today().isoformat(), "note": args.note or "",
-                            "letterboxd_url": args.url or "", "mubi_url": "", "tmdb_id": "",
+                            "letterboxd_url": args.url or "", "mubi_url": args.mubi or "", "tmdb_id": tmdb_ref(args.tmdb) if args.tmdb else "",
                             "runtime": _minutes(args.runtime), "image": args.image or ""})
     store.save()
     print(f"Added “{args.title}” to the watchlist ({len(store.watchlist)} films).")
@@ -601,6 +614,17 @@ def cmd_watched(args):
            "source": logged_on(args.logged_on) or "movielog"}
     status = store.upsert_movie(rec, prefer_title=True, rewatch=True)
     row = find(store.movies, args.title, year)
+    if row is not None and args.mubi and args.mubi != row["mubi_url"]:
+        if not _mubi_slug(args.mubi):
+            sys.exit(f"Not a MUBI film link: {args.mubi!r}.")
+        row["mubi_url"], row["mubi_id"] = args.mubi, ""
+        if "mubicdn.net" in row["filename"] and not args.image:
+            row["filename"], row["format"] = "", "record"
+    if row is not None and args.tmdb:
+        new = tmdb_ref(args.tmdb)
+        if new != row["tmdb_id"] and _is_tmdb_image(row["filename"]) and not args.image:
+            row["filename"], row["format"] = "", "record"      # the enrich workflow fetches the right still
+        row["tmdb_id"] = new
     if row is not None:
         runtime = _minutes(args.runtime) or (wl["runtime"] if wl else "")
         if runtime:
@@ -637,9 +661,9 @@ def cmd_set_image(args):
 # edit flag -> column, per file. An empty value ("") clears the field.
 EDIT_LOG = {"set_title": "title", "set_year": "date", "director": "creator", "country": "location",
             "rating": "rating", "watched": "watched", "review": "review", "tags": "subject",
-            "url": "letterboxd_url", "image": "filename", "runtime": "runtime", "logged_on": "source"}
+            "url": "letterboxd_url", "image": "filename", "runtime": "runtime", "logged_on": "source", "tmdb": "tmdb_id", "mubi": "mubi_url"}
 EDIT_WATCH = {"set_title": "title", "set_year": "year", "director": "director", "country": "country",
-              "runtime": "runtime", "note": "note", "url": "letterboxd_url", "image": "image"}
+              "runtime": "runtime", "note": "note", "url": "letterboxd_url", "image": "image", "tmdb": "tmdb_id", "mubi": "mubi_url"}
 
 
 def cmd_edit(args):
@@ -678,6 +702,24 @@ def cmd_edit(args):
         given["logged_on"] = logged_on(given["logged_on"])
         if not given["logged_on"]:
             sys.exit("--logged-on can't be empty: say where the film was logged, e.g. MUBI or \"Film log 2016\".")
+    if given.get("tmdb"):
+        given["tmdb"] = tmdb_ref(given["tmdb"])
+        if given["tmdb"] != row["tmdb_id"]:
+            # a different TMDB entry: drop what came from the old one, so the enrich workflow refills it
+            img = "image" if args.watchlist else "filename"
+            if "image" not in given and _is_tmdb_image(row[img]):
+                row[img] = ""
+                if not args.watchlist:
+                    row["format"] = "record"
+            if args.watchlist and "runtime" not in given and row["runtime"] != "-":
+                row["runtime"] = ""
+    if "mubi" in given:
+        if given["mubi"] and not _mubi_slug(given["mubi"]):
+            sys.exit(f"Not a MUBI film link: {given['mubi']!r}. Paste a link like https://mubi.com/films/…")
+        if not args.watchlist and given["mubi"] != row["mubi_url"]:
+            row["mubi_id"] = ""                  # the links step finds the new film's id
+            if "mubicdn.net" in row["filename"] and "image" not in given:
+                row["filename"], row["format"] = "", "record"
     if given.get("watched") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", given["watched"]):
         sys.exit("--watched must be YYYY-MM-DD.")
     for k, v in given.items():
@@ -1069,6 +1111,113 @@ def _mubi_fill(store, todo, fill, minutes):
 def _lb_slug(url):
     m = re.search(r"letterboxd\.com/film/([^/]+)", url or "")
     return m.group(1) if m else ""
+
+
+def _mubi_slug(url):
+    m = re.search(r"mubi\.com/(?:[a-z]{2}/)*films/([^/?#]+)", url or "")
+    return m.group(1) if m else ""
+
+
+def _resolve_boxd(url):
+    """The letterboxd.com/film/… address a boxd.it short link points to ("" if it can't be followed)."""
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            final = resp.geturl()
+    except urllib.error.HTTPError as e:      # Letterboxd may refuse the page itself after the redirect
+        final = e.geturl() or ""
+    except Exception:
+        return ""
+    return final if _lb_slug(final) else ""
+
+
+def _mubi_film(slug_or_id):
+    """MUBI's record (id, duration) for a film page slug or id: the film API first, then a search."""
+    try:
+        d = _http_json(f"https://api.mubi.com/v4/films/{urllib.parse.quote(str(slug_or_id))}", headers=MUBI_HEADERS, timeout=20)
+        if d.get("id"):
+            return {"id": str(d["id"]), "runtime": d.get("duration") or ""}
+    except Exception:
+        pass
+    words = re.sub(r"-\d{4}$", "", str(slug_or_id)).replace("-", " ")
+    for c in _mubi_search(words):
+        if c["url"].rstrip("/").endswith("/films/" + str(slug_or_id)):
+            return {"id": c["id"], "runtime": c["runtime"]}
+    return None
+
+
+def _wikidata_by(prop, value):
+    """{"tmdb", "mubi"} ids of the Wikidata film with this identifier (e.g. P6127 Letterboxd slug)."""
+    hits = _wd_get({"action": "query", "list": "search", "srnamespace": 0, "srlimit": 2,
+                    "srsearch": f"haswbstatement:{prop}={value}"}).get("query", {}).get("search", [])
+    if len(hits) != 1:
+        return {}
+    e = _wd_get({"action": "wbgetentities", "ids": hits[0]["title"], "props": "claims"}).get("entities", {}).get(hits[0]["title"], {})
+    get = lambda pr: next((c["mainsnak"]["datavalue"]["value"] for c in e.get("claims", {}).get(pr, [])
+                           if c.get("mainsnak", {}).get("snaktype") == "value"), "")
+    return {"tmdb": str(get("P4947") or ""), "mubi": str(get("P7299") or "")}
+
+
+def cmd_links(args):
+    """Use the MUBI and Letterboxd links you gave a film (log or watchlist) to find its ids, so the other
+    enrich steps can fetch the right still and running time. A link you gave is trusted: no title matching."""
+    store = Store()
+    done = 0
+    for m in store.movies:
+        wants_mubi = bool(m["mubi_url"] and not m["mubi_id"] and _mubi_slug(m["mubi_url"]))
+        wants_lb = bool(m["letterboxd_url"] and not m["mubi_id"] and not m["tmdb_id"])
+        if not (wants_mubi or wants_lb):
+            continue
+        try:
+            if wants_mubi:
+                f = _mubi_film(_mubi_slug(m["mubi_url"]))
+                if f:
+                    m["mubi_id"] = f["id"]
+                    if f["runtime"] and not m["runtime"]:
+                        m["runtime"] = str(int(f["runtime"]))
+                    done += 1
+                    print(f"  {m['title']}: MUBI {f['id']} from its MUBI link")
+            if m["letterboxd_url"] and not m["mubi_id"] and not m["tmdb_id"]:
+                url = m["letterboxd_url"]
+                if "boxd.it/" in url:
+                    url = _resolve_boxd(url) or url
+                if _lb_slug(url):
+                    ids = _wikidata_by("P6127", _lb_slug(url))
+                    if ids.get("mubi") or ids.get("tmdb"):
+                        m["mubi_id"], m["tmdb_id"] = ids.get("mubi", ""), ids.get("tmdb", "")
+                        done += 1
+                        print(f"  {m['title']}: ids from its Letterboxd link ({ids})")
+        except Exception as e:
+            print(f"  link lookup failed for {m['title']}: {type(e).__name__} {e}")
+        time.sleep(args.delay)
+    for w in store.watchlist:
+        if w["tmdb_id"]:
+            continue
+        try:
+            ids = {}
+            if w["letterboxd_url"]:
+                url = _resolve_boxd(w["letterboxd_url"]) if "boxd.it/" in w["letterboxd_url"] else w["letterboxd_url"]
+                if _lb_slug(url):
+                    ids = _wikidata_by("P6127", _lb_slug(url))
+            if not ids.get("tmdb") and _mubi_slug(w["mubi_url"]):
+                f = _mubi_film(_mubi_slug(w["mubi_url"]))
+                if f:
+                    ids = _wikidata_by("P7299", f["id"]) or {}
+                    if not ids.get("tmdb"):          # no TMDB id known: use MUBI's still and running time
+                        if not w["image"]:
+                            w["image"] = MUBI_STILL.format(f["id"])
+                        if f["runtime"] and not w["runtime"]:
+                            w["runtime"] = str(int(f["runtime"]))
+                        done += 1
+            if ids.get("tmdb"):
+                w["tmdb_id"] = ids["tmdb"]
+                done += 1
+                print(f"  {w['title']} [watchlist]: TMDB {ids['tmdb']} from its link")
+        except Exception as e:
+            print(f"  link lookup failed for {w['title']}: {type(e).__name__} {e}")
+        time.sleep(args.delay)
+    store.save()
+    print(f"Links: used the MUBI/Letterboxd links of {done} films.")
 
 
 def cmd_runtimes(args):
@@ -1499,6 +1648,8 @@ def main():
     s.add_argument("--url")
     s.add_argument("--image", help="URL of a still or poster")
     s.add_argument("--runtime", help="running time in minutes")
+    s.add_argument("--tmdb", help="TMDB link or id of the film")
+    s.add_argument("--mubi", help="MUBI link of the film")
     s.set_defaults(func=cmd_want)
 
     s = sub.add_parser("unwant", help="remove a film from the watchlist")
@@ -1518,6 +1669,8 @@ def main():
     s.add_argument("--url")
     s.add_argument("--image", help="URL of a still or poster (replaces any other picture)")
     s.add_argument("--runtime", help="running time in minutes")
+    s.add_argument("--tmdb", help="TMDB link or id of the film (the enrich workflow then fills its still and running time)")
+    s.add_argument("--mubi", help="MUBI link of the film")
     s.add_argument("--logged-on", dest="logged_on",
                    help='where you logged it, ";"-separated: MUBI, Letterboxd or any other name (default movielog)')
     s.set_defaults(func=cmd_watched)
@@ -1529,7 +1682,7 @@ def main():
     s.add_argument("--watchlist", action="store_true", help="edit a watchlist film")
     s.add_argument("--set-title", dest="set_title")
     s.add_argument("--set-year", dest="set_year")
-    for name in ("director", "country", "rating", "review", "tags", "url", "image", "note", "runtime"):
+    for name in ("director", "country", "rating", "review", "tags", "url", "image", "note", "runtime", "tmdb", "mubi"):
         s.add_argument("--" + name)
     s.add_argument("--watched", help="date watched, YYYY-MM-DD (log)")
     s.add_argument("--logged-on", dest="logged_on", help='where it was logged, replacing the current list, e.g. "MUBI; Letterboxd" (log)')
@@ -1541,6 +1694,10 @@ def main():
     s.add_argument("--year")
     s.add_argument("--watchlist", action="store_true", help="only look on the watchlist")
     s.set_defaults(func=cmd_set_image)
+
+    s = sub.add_parser("links", help="find ids from the MUBI/Letterboxd links films were given (log and watchlist)")
+    s.add_argument("--delay", type=float, default=0.3)
+    s.set_defaults(func=cmd_links)
 
     s = sub.add_parser("stills", help="TMDB stills for log films that have a TMDB id but no picture (TMDB_API_KEY)")
     s.set_defaults(func=cmd_stills)

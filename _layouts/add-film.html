@@ -104,9 +104,18 @@ layout: default
           <img class="af-preview d-none" id="af-preview" alt="Photo preview">
         </div>
       </div>
-      <div class="col-12" data-only="watched want edit-log edit-want">
+      <div class="col-sm-6" data-only="watched want edit-log edit-want">
         <label for="af-url" class="form-label">Letterboxd link (optional)</label>
         <input id="af-url" type="url" class="form-control" placeholder="https://letterboxd.com/film/…">
+      </div>
+      <div class="col-sm-6" data-only="watched want edit-log edit-want">
+        <label for="af-mubi" class="form-label">MUBI link (optional)</label>
+        <input id="af-mubi" type="url" class="form-control" placeholder="https://mubi.com/films/…" autocomplete="off">
+      </div>
+      <div class="col-sm-6" data-only="watched want edit-log edit-want">
+        <label for="af-tmdb" class="form-label">TMDB link (optional)</label>
+        <input id="af-tmdb" class="form-control" placeholder="https://www.themoviedb.org/movie/…" aria-describedby="af-tmdb-help" autocomplete="off">
+        <div class="form-text" id="af-tmdb-help">Paste the film's page on themoviedb.org. With a TMDB, MUBI or Letterboxd link the site fetches the right still and running time by itself, a few minutes after saving.</div>
       </div>
     </div>
 
@@ -216,7 +225,7 @@ layout: default
   }
   function current() {
     var v = function (id) { return $(id).value.trim(); };
-    var o = { title: v('af-title'), year: v('af-year'), director: v('af-director'), country: v('af-country'), runtime: v('af-runtime'), url: v('af-url'), image: v('af-image') };
+    var o = { title: v('af-title'), year: v('af-year'), director: v('af-director'), country: v('af-country'), runtime: v('af-runtime'), url: v('af-url'), image: v('af-image'), tmdb: v('af-tmdb'), mubi: v('af-mubi') };
     if (EDIT.list === 'log') { o.rating = rating == null ? '' : String(rating); o.watched = v('af-date'); o.tags = v('af-tags'); o.review = $('af-review').value.trim(); o.logged_on = v('af-logged'); }
     else { o.note = v('af-note'); }
     return o;
@@ -246,11 +255,13 @@ layout: default
           $('af-tags').value = f.subject.split(';').map(function (x) { return x.trim(); }).filter(function (x) { return x && !/^\d{4}s$/.test(x); }).join('; ');
           $('af-image').value = /image/.test(f.format) ? f.filename : '';
           $('af-logged').value = f.source;
+          $('af-tmdb').value = tmdbUrl(f.tmdb_id); $('af-mubi').value = f.mubi_url;
           rating = f.rating ? parseFloat(f.rating) : null;
           $('af-stars').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(+x.dataset.r === rating)); });
         } else {
           $('af-title').value = f.title; $('af-year').value = f.year; $('af-director').value = f.director; $('af-country').value = f.country;
           $('af-note').value = f.note; $('af-runtime').value = f.runtime; $('af-url').value = f.letterboxd_url; $('af-image').value = f.image;
+          $('af-tmdb').value = tmdbUrl(f.tmdb_id); $('af-mubi').value = f.mubi_url;
         }
         $('af-h1').textContent = 'Edit ' + f.title;
         $('af-image').dispatchEvent(new Event('input'));
@@ -279,6 +290,8 @@ layout: default
     if (v('af-director')) d.director = v('af-director');
     if (v('af-runtime')) d.runtime = v('af-runtime');
     if (v('af-url')) d.url = v('af-url');
+    if (v('af-tmdb')) d.tmdb = v('af-tmdb');
+    if (v('af-mubi')) d.mubi = v('af-mubi');
     if (mode === 'watched') {
       if (rating != null) d.rating = rating;
       d.date = v('af-date') || $('af-date').defaultValue;
@@ -297,16 +310,26 @@ layout: default
       if (d.set.set_year && !/^\d{4}$/.test(d.set.set_year)) return 'The year should be four digits.';
       if (d.set.image && !/^https:\/\/\S+$/.test(d.set.image)) return 'The photo link should start with https://.';
       if (d.set.runtime && !/^\d+$/.test(d.set.runtime)) return 'Running time should be a whole number of minutes.';
+      if (d.set.mubi && !MUBI_RE.test(d.set.mubi)) return 'The MUBI link should look like https://mubi.com/films/….';
+      if (d.set.tmdb && !TMDB_RE.test(d.set.tmdb)) return 'The TMDB link should look like https://www.themoviedb.org/movie/12345.';
       if ('logged_on' in d.set && !d.set.logged_on) return 'Say where the film was logged (for example MUBI, or Film log 2016).';
       return '';
     }
     if (!d.title) return 'Give the film a title.';
     if (d.year && !/^\d{4}$/.test(d.year)) return 'The year should be four digits.';
     if (d.runtime && !/^\d+$/.test(d.runtime)) return 'Running time should be a whole number of minutes.';
+    if (d.mubi && !MUBI_RE.test(d.mubi)) return 'The MUBI link should look like https://mubi.com/films/….';
+    if (d.tmdb && !TMDB_RE.test(d.tmdb)) return 'The TMDB link should look like https://www.themoviedb.org/movie/12345.';
     if (mode === 'want' && hits(WANT).length) return 'That film is already on the watchlist.';
     if (d.image && !/^https:\/\/\S+$/.test(d.image)) return 'The photo link should start with https://.';
     if (mode === 'set-image' && !hits(LOG).length && !hits(WANT).length) return 'That film is in neither the log nor the watchlist.';
     return '';
+  }
+  var MUBI_RE = /mubi\.com\/(?:[a-z]{2}\/)*films\/[^\/?#]+/;
+  var TMDB_RE = /themoviedb\.org\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?(?:movie|tv)\/\d+|^(?:tv:)?\d+$/;
+  function tmdbUrl(id) {
+    if (!id || id === '-') return '';
+    return 'https://www.themoviedb.org/' + (/^tv:/.test(id) ? 'tv/' + id.slice(3) : 'movie/' + id);
   }
   function q(s) { return '"' + String(s).replace(/(["\\$`])/g, '\\$1') + '"'; }
   function command(d) {
@@ -318,8 +341,8 @@ layout: default
       return c;
     }
     var map = d.action === 'watched'
-      ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['runtime', 'runtime'], ['tags', 'tags'], ['review', 'review'], ['url', 'url'], ['image', 'image'], ['logged_on', 'logged-on']]
-      : [['year', 'year'], ['director', 'director'], ['runtime', 'runtime'], ['note', 'note'], ['url', 'url'], ['image', 'image']];
+      ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['runtime', 'runtime'], ['tags', 'tags'], ['review', 'review'], ['url', 'url'], ['image', 'image'], ['logged_on', 'logged-on'], ['tmdb', 'tmdb'], ['mubi', 'mubi']]
+      : [['year', 'year'], ['director', 'director'], ['runtime', 'runtime'], ['note', 'note'], ['url', 'url'], ['image', 'image'], ['tmdb', 'tmdb'], ['mubi', 'mubi']];
     map.forEach(function (p) { if (d[p[0]] != null && d[p[0]] !== '') c += ' --' + p[1] + ' ' + q(d[p[0]]); });
     return c;
   }

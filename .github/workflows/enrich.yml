@@ -1,4 +1,5 @@
 # Fills in what is missing for every film, old and new, in the log and on the watchlist:
+#   0. links: a MUBI, Letterboxd or TMDB link you gave a film (Add film / Edit details) is trusted and used first.
 #   1. ids: log films with no MUBI or TMDB id are matched by title, year and director (MUBI, Wikidata, TMDB).
 #      A MUBI id brings MUBI's still. Unsure matches are only listed, in imports/unmatched-films.csv.
 #   2. stills: log films with a TMDB id and no picture get a TMDB still.
@@ -43,6 +44,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Ids from the MUBI and Letterboxd links films were given
+        run: python3 scripts/movielog.py links | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Match log films that have no id
         run: |
