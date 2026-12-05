@@ -1,7 +1,8 @@
 {% include js/review-format.html %}
 <script>
 (function () {
-  var DATA_URL = {{ '/assets/data/films.json' | relative_url | jsonify }};
+  {%- assign data_v = site.time | date: '%s' -%}
+  var DATA_URL = {{ '/assets/data/films.json' | relative_url | append: '?v=' | append: data_v | jsonify }};
   var ITEM = {{ '/item.html?id=' | relative_url | jsonify }};
   var BROWSE = {{ '/browse.html' | relative_url | append: '#' | jsonify }};
   var TIMELINE = {{ '/timeline.html' | relative_url | jsonify }};
