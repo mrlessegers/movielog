@@ -28,6 +28,16 @@ python3 scripts/movielog.py stats
 Ratings go from 0.5 to 5 in half stars, like Letterboxd.
 You can also edit either CSV directly on GitHub; the script fills in the derived columns (`stars`, `subject` decade, `objectid`) the next time it runs.
 
+## Film stills
+
+Each MUBI film shows a still loaded from MUBI's image server. The IDs come from `imports/mubi-ids.txt`, which lists one MUBI film ID per row of the ratings CSV, in the same order. They are applied with:
+
+```sh
+python3 scripts/movielog.py mubi-stills imports/mubi-ratings.csv imports/mubi-ids.txt
+```
+
+The ID is saved in the `mubi_id` column. To add a still to a film by hand, fill in that column; the image appears the next time the script runs.
+
 ## Migrating from Letterboxd
 
 1. On Letterboxd go to Settings → Data → **Export your data** and download the zip.

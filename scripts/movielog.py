@@ -37,8 +37,10 @@ WATCHLIST = os.path.join(ROOT, "_data", "watchlist.csv")
 MOVIE_FIELDS = [
     "objectid", "title", "creator", "date", "location", "rating", "stars",
     "watched", "rated_on", "review", "subject", "format", "filename",
-    "mubi_url", "letterboxd_url", "tmdb_id", "source",
+    "mubi_url", "mubi_id", "letterboxd_url", "tmdb_id", "source",
 ]
+MUBI_STILL = "https://images.mubicdn.net/images/film/{}/image-w1280.jpg?size=800x"
+
 WATCH_FIELDS = [
     "title", "year", "director", "added", "note", "letterboxd_url", "mubi_url", "tmdb_id",
 ]
@@ -135,6 +137,10 @@ def finalize(row):
     row["subject"] = join_multi([decade(row["date"])] + subjects)
     if not row["format"]:
         row["format"] = "record"
+    # a MUBI still replaces the plain record (a TMDB poster, if added, is kept)
+    if row["mubi_id"] and (row["format"] == "record" or "mubicdn.net" in row["filename"]):
+        row["format"] = "image/jpeg"
+        row["filename"] = MUBI_STILL.format(row["mubi_id"])
     if not row["filename"] and row["format"] == "record":
         row["filename"] = row["letterboxd_url"] or row["mubi_url"]
     return row
@@ -175,7 +181,7 @@ class Store:
             status = "merged"
         if prefer_title and rec.get("title"):
             row["title"] = rec["title"]
-        for k in ("creator", "date", "location", "mubi_url", "letterboxd_url", "tmdb_id"):
+        for k in ("creator", "date", "location", "mubi_url", "mubi_id", "letterboxd_url", "tmdb_id"):
             if rec.get(k) and not row[k]:
                 row[k] = rec[k]
         # keep the most recent rating
@@ -206,23 +212,51 @@ def cmd_import_mubi(args):
     store = Store()
     counts = {"added": 0, "merged": 0}
     with open(args.csv, newline="", encoding="utf-8-sig") as f:
-        for r in csv.DictReader(f):
-            director = re.sub(r"\s*&\s*\d+\s+more$", "", r["Director"]).strip()
-            rec = {
-                "title": r["Title"],
-                "creator": join_multi([d.strip() for d in director.split(",")]),
-                "date": r["Year"],
-                "location": r["Country"],
-                "rating": r["Rating (out of 5)"],
-                "rated_on": r["Date Rated"],
-                "watched": r["Date Rated"],  # MUBI only records when you rated
-                "review": r["Review"],
-                "mubi_url": r["MUBI URL"],
-                "source": "MUBI",
-            }
-            counts[store.upsert_movie(rec)] += 1
+        rows = list(csv.DictReader(f))
+    ids = _mubi_ids(args.ids, rows) if args.ids else [""] * len(rows)
+    for r, mubi_id in zip(rows, ids):
+        director = re.sub(r"\s*&\s*\d+\s+more$", "", r["Director"]).strip()
+        rec = {
+            "title": r["Title"],
+            "creator": join_multi([d.strip() for d in director.split(",")]),
+            "date": r["Year"],
+            "location": r["Country"],
+            "rating": r["Rating (out of 5)"],
+            "rated_on": r["Date Rated"],
+            "watched": r["Date Rated"],  # MUBI only records when you rated
+            "review": r["Review"],
+            "mubi_url": r["MUBI URL"],
+            "mubi_id": r.get("MUBI Film ID") or mubi_id,
+            "source": "MUBI",
+        }
+        counts[store.upsert_movie(rec)] += 1
     store.save()
     print(f"MUBI: {counts['added']} added, {counts['merged']} merged. Total films: {len(store.movies)}")
+
+
+def _mubi_ids(path, rows):
+    """MUBI film IDs, one per row of the ratings CSV, in the same order."""
+    with open(path) as f:
+        ids = f.read().split()
+    if len(ids) != len(rows):
+        sys.exit(f"{path} has {len(ids)} IDs but the CSV has {len(rows)} films")
+    return ids
+
+
+def cmd_mubi_stills(args):
+    """Attach MUBI film IDs (and so film stills) to films already in the log."""
+    with open(args.csv, newline="", encoding="utf-8-sig") as f:
+        rows = list(csv.DictReader(f))
+    by_url = {r["MUBI URL"]: i for r, i in zip(rows, _mubi_ids(args.ids, rows))}
+    store = Store()
+    n = 0
+    for m in store.movies:
+        mubi_id = by_url.get(m["mubi_url"])
+        if mubi_id:
+            m["mubi_id"] = mubi_id
+            n += 1
+    store.save()
+    print(f"MUBI stills: {n} of {len(store.movies)} films now have an image.")
 
 
 def _lb_files(path):
@@ -427,7 +461,13 @@ def main():
 
     s = sub.add_parser("import-mubi", help="import a MUBI ratings CSV")
     s.add_argument("csv")
+    s.add_argument("--ids", help="text file of MUBI film IDs, one per CSV row in order (adds stills)")
     s.set_defaults(func=cmd_import_mubi)
+
+    s = sub.add_parser("mubi-stills", help="add MUBI film stills using a list of MUBI film IDs")
+    s.add_argument("csv", help="the MUBI ratings CSV")
+    s.add_argument("ids", help="text file of MUBI film IDs, one per CSV row in order")
+    s.set_defaults(func=cmd_mubi_stills)
 
     s = sub.add_parser("import-letterboxd", help="import a Letterboxd export (.zip or folder)")
     s.add_argument("export")
