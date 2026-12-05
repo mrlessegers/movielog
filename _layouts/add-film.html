@@ -25,6 +25,8 @@ layout: default
   .af-help { margin-top: 2.5rem; font-size: .95rem; color: var(--ink-soft); }
   .af-help summary { cursor: pointer; font-family: var(--font-mono); font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); }
   [data-only].d-none { display: none !important; }
+  .af-photo { display: grid; grid-template-columns: 1fr 9rem; gap: .8rem; align-items: start; }
+  .af-preview { width: 9rem; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 2px; box-shadow: var(--shadow-still); background: var(--paper-deep); }
 </style>
 
 <div class="container py-4 af-wrap">
@@ -35,6 +37,7 @@ layout: default
   <div class="af-mode" role="group" aria-label="Where to add it">
     <button type="button" data-mode="watched" aria-pressed="true">Watched → log</button>
     <button type="button" data-mode="want" aria-pressed="false">Want → watchlist</button>
+    <button type="button" data-mode="set-image" aria-pressed="false">Change photo</button>
   </div>
 
   <form class="af-form" id="af-form" novalidate>
@@ -48,7 +51,7 @@ layout: default
         <label for="af-year" class="form-label">Year</label>
         <input id="af-year" class="form-control" inputmode="numeric" pattern="\d{4}" maxlength="4" placeholder="1994">
       </div>
-      <div class="col-sm-6">
+      <div class="col-sm-6" data-only="watched want">
         <label for="af-director" class="form-label">Director</label>
         <input id="af-director" class="form-control" placeholder="Separate several with ;">
       </div>
@@ -79,6 +82,16 @@ layout: default
         <input id="af-note" class="form-control" placeholder="Why it's on the list">
       </div>
       <div class="col-12">
+        <label for="af-image" class="form-label">Photo: link to a still or poster (optional)</label>
+        <div class="af-photo">
+          <div>
+            <input id="af-image" type="url" class="form-control" placeholder="https://…/still.jpg">
+            <div class="form-text" id="af-image-help">Right-click an image on TMDB, MUBI or Letterboxd and copy the image address. Or leave it empty and drag a photo into the GitHub issue before pressing Create.</div>
+          </div>
+          <img class="af-preview d-none" id="af-preview" alt="Photo preview">
+        </div>
+      </div>
+      <div class="col-12" data-only="watched want">
         <label for="af-url" class="form-label">Letterboxd link (optional)</label>
         <input id="af-url" type="url" class="form-control" placeholder="https://letterboxd.com/film/…">
       </div>
@@ -130,11 +143,18 @@ layout: default
   function setMode(m) {
     mode = m;
     document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === m)); });
-    document.querySelectorAll('[data-only]').forEach(function (el) { el.classList.toggle('d-none', el.dataset.only !== m); });
-    $('af-submit').textContent = m === 'watched' ? 'Add to log' : 'Add to watchlist';
+    document.querySelectorAll('[data-only]').forEach(function (el) { el.classList.toggle('d-none', el.dataset.only.split(' ').indexOf(m) < 0); });
+    $('af-submit').textContent = { watched: 'Add to log', want: 'Add to watchlist', 'set-image': 'Change photo' }[m];
     checkDup();
   }
   document.querySelectorAll('[data-mode]').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
+
+  // photo preview
+  $('af-image').addEventListener('input', function () {
+    var u = $('af-image').value.trim(), img = $('af-preview');
+    if (/^https:\/\/\S+$/.test(u)) { img.src = u; img.classList.remove('d-none'); } else img.classList.add('d-none');
+  });
+  $('af-preview').addEventListener('error', function () { this.classList.add('d-none'); });
 
   // suggest watchlist titles (logging one of them moves it off the list) and warn about duplicates
   $('af-known').innerHTML = WANT.map(function (f) { return '<option value="' + String(f[0]).replace(/"/g, '&quot;') + '">' + (f[1] || '') + '</option>'; }).join('');
@@ -145,7 +165,8 @@ layout: default
   }
   function checkDup() {
     var inLog = hits(LOG), inWant = hits(WANT), msg = '';
-    if (inLog.length) msg = 'Already in the log' + (inLog[0][1] ? ' (' + inLog[0][1] + ')' : '') + (mode === 'watched' ? '. Adding it again updates that entry.' : '.');
+    if (mode === 'set-image') msg = $('af-title').value.trim() && !inLog.length && !inWant.length ? 'Not found in the log or the watchlist. Check the title and year.' : '';
+    else if (inLog.length) msg = 'Already in the log' + (inLog[0][1] ? ' (' + inLog[0][1] + ')' : '') + (mode === 'watched' ? '. Adding it again updates that entry.' : '.');
     else if (inWant.length) msg = mode === 'watched' ? 'On the watchlist. Logging it will take it off the list.' : 'Already on the watchlist.';
     $('af-dup').textContent = msg;
     if (inWant.length && !$('af-year').value && inWant[0][1]) $('af-year').placeholder = inWant[0][1];
@@ -160,6 +181,8 @@ layout: default
     var v = function (id) { return $(id).value.trim(); };
     var d = { action: mode, title: v('af-title') };
     if (v('af-year')) d.year = v('af-year');
+    if (v('af-image')) d.image = v('af-image');
+    if (mode === 'set-image') return d;
     if (v('af-director')) d.director = v('af-director');
     if (v('af-url')) d.url = v('af-url');
     if (mode === 'watched') {
@@ -175,21 +198,27 @@ layout: default
     if (!d.title) return 'Give the film a title.';
     if (d.year && !/^\d{4}$/.test(d.year)) return 'The year should be four digits.';
     if (mode === 'want' && hits(WANT).length) return 'That film is already on the watchlist.';
+    if (d.image && !/^https:\/\/\S+$/.test(d.image)) return 'The photo link should start with https://.';
+    if (mode === 'set-image' && !hits(LOG).length && !hits(WANT).length) return 'That film is in neither the log nor the watchlist.';
     return '';
   }
   function q(s) { return '"' + String(s).replace(/(["\\$`])/g, '\\$1') + '"'; }
   function command(d) {
     var c = 'python3 scripts/movielog.py ' + d.action + ' ' + q(d.title);
+    if (d.action === 'set-image') return c + ' ' + q(d.image || 'https://…') + (d.year ? ' --year ' + q(d.year) : '');
     var map = d.action === 'watched'
-      ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['tags', 'tags'], ['review', 'review'], ['url', 'url']]
-      : [['year', 'year'], ['director', 'director'], ['note', 'note'], ['url', 'url']];
+      ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['tags', 'tags'], ['review', 'review'], ['url', 'url'], ['image', 'image']]
+      : [['year', 'year'], ['director', 'director'], ['note', 'note'], ['url', 'url'], ['image', 'image']];
     map.forEach(function (p) { if (d[p[0]] != null && d[p[0]] !== '') c += ' --' + p[1] + ' ' + q(d[p[0]]); });
     return c;
   }
   function issue(d) {
-    var title = 'add-film: ' + (d.action === 'watched' ? 'watched' : 'want') + ' ' + d.title + (d.year ? ' (' + d.year + ')' : '');
-    var body = (d.action === 'watched' ? 'Log as watched' : 'Add to the watchlist') + ' — filed from ' + location.href.split('#')[0] +
-      '\n\nThe add-film workflow reads the JSON below; edit it before creating the issue if needed.\n\n```json\n' + JSON.stringify(d, null, 2) + '\n```\n';
+    var title = 'add-film: ' + d.action + ' ' + d.title + (d.year ? ' (' + d.year + ')' : '');
+    var what = { watched: 'Log as watched', want: 'Add to the watchlist', 'set-image': 'Change the photo' }[d.action];
+    var body = what + ' — filed from ' + location.href.split('#')[0] +
+      '\n\nThe add-film workflow reads the JSON below; edit it before creating the issue if needed.' +
+      (d.image ? '' : ' To use your own photo, drag an image file into this box (below the JSON) before pressing Create.') +
+      '\n\n```json\n' + JSON.stringify(d, null, 2) + '\n```\n';
     return { title: title, body: body };
   }
   function status(html) { $('af-status').innerHTML = html; }
@@ -207,6 +236,7 @@ layout: default
     e.preventDefault();
     var d = collect(), err = validate(d); if (err) return status(esc(err));
     var is = issue(d), token = localStorage.getItem(TOKEN_KEY);
+    if (token && d.action === 'set-image' && !d.image) return status('Paste a photo link. Dragging a photo into the issue only works without a saved token, because Add then opens GitHub for you.');
     if (!token) {
       window.open('https://github.com/' + OWNER + '/' + REPO + '/issues/new?title=' + encodeURIComponent(is.title) + '&body=' + encodeURIComponent(is.body), '_blank', 'noopener');
       return status('Opened a pre-filled issue on GitHub. Press <strong>Create</strong> there. The film shows up on the site a minute or two later.');
@@ -224,6 +254,7 @@ layout: default
         $('af-stars').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
         $('af-date').value = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
         $('af-dup').textContent = '';
+        $('af-preview').classList.add('d-none');
       })
       .catch(function (err) { status('GitHub refused: ' + esc(err.message) + '. Check the token in the setup section below, or use <em>Copy command instead</em>.'); })
       .then(function () { $('af-submit').disabled = false; });
@@ -237,7 +268,7 @@ layout: default
 
   // ?title=…&year=…&mode=want prefill (e.g. from a bookmarklet)
   var p = new URLSearchParams(location.search);
-  if (p.get('mode') === 'want') setMode('want');
+  if (p.get('mode') === 'want' || p.get('mode') === 'set-image') setMode(p.get('mode'));
   if (p.get('title')) $('af-title').value = p.get('title');
   if (p.get('year')) $('af-year').value = p.get('year');
   checkDup();

@@ -11,6 +11,7 @@ Commands (run from the repo root):
   python3 scripts/movielog.py want "Title" --year 1975 --director "Name" --note "why"
   python3 scripts/movielog.py unwant "Title" [--year 1975]
   python3 scripts/movielog.py watched "Title" --year 1975 --rating 4.5 [--date 2026-12-05] [--review "..."]
+  python3 scripts/movielog.py set-image "Title" https://…/still.jpg [--year 1975]
   python3 scripts/movielog.py enrich            # fill director/country/poster from TMDB (needs TMDB_API_KEY)
   python3 scripts/movielog.py export-letterboxd out.csv   # file you can import into Letterboxd
   python3 scripts/movielog.py stats
@@ -533,7 +534,8 @@ def cmd_want(args):
         sys.exit(f"“{args.title}” is already on the watchlist.")
     store.watchlist.append({"title": args.title, "year": args.year or "", "director": args.director or "",
                             "added": dt.date.today().isoformat(), "note": args.note or "",
-                            "letterboxd_url": args.url or "", "mubi_url": "", "tmdb_id": ""})
+                            "letterboxd_url": args.url or "", "mubi_url": "", "tmdb_id": "",
+                            "image": args.image or ""})
     store.save()
     print(f"Added “{args.title}” to the watchlist ({len(store.watchlist)} films).")
 
@@ -558,13 +560,34 @@ def cmd_watched(args):
            "subject": args.tags or "", "letterboxd_url": args.url or (wl["letterboxd_url"] if wl else ""),
            "source": "movielog"}
     status = store.upsert_movie(rec, prefer_title=True)
-    if wl and wl.get("image"):                     # keep the still found for the watchlist
-        row = find(store.movies, args.title, year)
+    row = find(store.movies, args.title, year)
+    if args.image and row is not None:             # a photo you chose wins over any other picture
+        row["filename"], row["format"] = args.image, "image/jpeg"
+    elif wl and wl.get("image"):                   # keep the still found for the watchlist
         if row is not None and "image" not in (row["format"] or "") and not row["mubi_id"]:
             row["filename"], row["format"] = wl["image"], "image/jpeg"
     store.save()
     print(f"{'Logged' if status == 'added' else 'Updated'} “{args.title}”"
           f"{' and removed it from the watchlist' if wl else ''}.")
+
+
+def cmd_set_image(args):
+    """Give a film in the log (or, failing that, the watchlist) a picture of your choosing."""
+    if not re.match(r"https?://", args.url):
+        sys.exit("The image must be an http(s) URL.")
+    store = Store()
+    row = None if args.watchlist else find(store.movies, args.title, args.year)
+    if row is not None:
+        row["filename"], row["format"] = args.url, "image/jpeg"
+        where = "log"
+    else:
+        row = find(store.watchlist, args.title, args.year, year_key="year")
+        if row is None:
+            sys.exit(f"“{args.title}” is in neither the log nor the watchlist (add --year if there are several).")
+        row["image"] = args.url
+        where = "watchlist"
+    store.save()
+    print(f"Set the picture for “{row['title']}” in the {where}.")
 
 
 def tmdb(path, key, **params):
@@ -957,6 +980,7 @@ def main():
     s.add_argument("--director")
     s.add_argument("--note")
     s.add_argument("--url")
+    s.add_argument("--image", help="URL of a still or poster")
     s.set_defaults(func=cmd_want)
 
     s = sub.add_parser("unwant", help="remove a film from the watchlist")
@@ -974,7 +998,15 @@ def main():
     s.add_argument("--review")
     s.add_argument("--tags", help="semicolon separated")
     s.add_argument("--url")
+    s.add_argument("--image", help="URL of a still or poster (replaces any other picture)")
     s.set_defaults(func=cmd_watched)
+
+    s = sub.add_parser("set-image", help="give a film (log first, then watchlist) a picture by URL")
+    s.add_argument("title")
+    s.add_argument("url")
+    s.add_argument("--year")
+    s.add_argument("--watchlist", action="store_true", help="only look on the watchlist")
+    s.set_defaults(func=cmd_set_image)
 
     s = sub.add_parser("enrich", help="fill director/country (and posters) from TMDB")
     s.add_argument("--posters", action="store_true", help="add poster images to films with no picture")

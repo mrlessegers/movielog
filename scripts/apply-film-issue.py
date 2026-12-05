@@ -16,9 +16,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLAGS = {
-    "watched": ["year", "rating", "date", "director", "country", "tags", "review", "url"],
-    "want": ["year", "director", "note", "url"],
+    "watched": ["year", "rating", "date", "director", "country", "tags", "review", "url", "image"],
+    "want": ["year", "director", "note", "url", "image"],
+    "set-image": ["year"],
 }
+# an image dragged into the issue on GitHub (markdown or <img>), used when the JSON has none
+ATTACHMENT = re.compile(r"""(?:!\[[^\]]*\]\(|<img[^>]*\ssrc=["'])(https://(?:github\.com/user-attachments/assets/|user-images\.githubusercontent\.com/|private-user-images\.githubusercontent\.com/)[^)"'\s]+)""")
 
 
 def fail(msg):
@@ -45,7 +48,7 @@ def main():
         fail(f"the JSON block doesn't parse ({e}).")
     action = d.get("action")
     if action not in FLAGS:
-        fail('"action" must be "watched" or "want".')
+        fail('"action" must be "watched", "want" or "set-image".')
     title = str(d.get("title") or "").strip()
     if not title:
         fail('"title" is missing.')
@@ -61,7 +64,18 @@ def main():
         if not (0.5 <= r <= 5 and (r * 2).is_integer()):
             fail('"rating" must be 0.5 to 5 in half steps.')
 
+    if not d.get("image"):
+        att = ATTACHMENT.search(body[m.end():]) or ATTACHMENT.search(body[:m.start()])
+        if att:
+            d["image"] = att.group(1)
+    if d.get("image") and not re.match(r"https://\S+$", str(d["image"]).strip()):
+        fail('"image" must be an https:// URL.')
+    if action == "set-image" and not d.get("image"):
+        fail("no image: put a URL in \"image\" or drag a photo into the issue.")
+
     argv = [sys.executable, os.path.join(HERE, "movielog.py"), action, title]
+    if action == "set-image":
+        argv.append(str(d["image"]).strip())
     for key in FLAGS[action]:
         val = d.get(key)
         if val not in (None, ""):
