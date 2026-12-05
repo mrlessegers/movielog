@@ -4,7 +4,7 @@ name: Add film from issue
 
 on:
   issues:
-    types: [opened]
+    types: [opened, reopened]   # reopen an issue to run it again
 
 permissions:
   contents: write
@@ -55,11 +55,13 @@ jobs:
       - name: Close the issue
         env:
           SUMMARY: ${{ steps.apply.outputs.summary }}
-        run: gh issue close "$NUMBER" --repo "$GITHUB_REPOSITORY" --comment "$SUMMARY The site rebuilds in a minute or two."
+        run: |
+          gh issue close "$NUMBER" --repo "$GITHUB_REPOSITORY" --comment "$SUMMARY The site rebuilds in a minute or two."
 
       - name: Report failure
         if: failure()
         env:
           SUMMARY: ${{ steps.apply.outputs.summary }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "${SUMMARY:-Something went wrong.} See the run log: $RUN_URL"
+        run: |
+          gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "${SUMMARY:-Something went wrong.} See the run log: $RUN_URL"
