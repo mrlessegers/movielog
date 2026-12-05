@@ -1,0 +1,25 @@
+{% comment %}
+  A card listing films from the collection.
+  Options: title, sort ("watched" or "rating"), min_rating (only for sort="rating"), max (default 10)
+{% endcomment %}
+{%- assign max = include.max | default: 10 -%}
+{%- assign films = site.data[site.metadata] | where_exp: 'f','f.objectid' -%}
+{%- if include.sort == "rating" -%}
+{%- assign min_rating = include.min_rating | default: '5' -%}
+{%- assign films = films | where: 'rating', min_rating | sort: 'watched' | reverse -%}
+{%- else -%}
+{%- assign films = films | sort: 'watched' | reverse -%}
+{%- endif -%}
+<div class="card mb-3">
+  <div class="card-body">
+    <h2 class="card-title h5">{{ include.title }}</h2>
+    <ul class="list-unstyled mb-0">
+      {%- for f in films limit: max -%}
+      <li class="d-flex justify-content-between border-bottom py-1">
+        <span><a class="text-dark" href="{{ '/item.html?id=' | append: f.objectid | relative_url }}">{{ f.title }}</a> <small class="text-muted">({{ f.date }}{% if f.creator %}, {{ f.creator }}{% endif %})</small></span>
+        <span class="text-nowrap ms-2"><span class="text-warning">{{ f.stars }}</span> <small class="text-muted">{{ f.watched }}</small></span>
+      </li>
+      {%- endfor -%}
+    </ul>
+  </div>
+</div>

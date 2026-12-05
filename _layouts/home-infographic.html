@@ -1,30 +1,20 @@
 ---
-# Default home page with boxes providing collection stats
+# Movielog home page
 layout: page
 ---
 <div class="row">
-
   <div class="col-md-8">
-
     {% include index/description.html %}
-    {% include index/carousel.html title="Sample Items" height="300" %}
-  
+    {% include index/film-list.html title="Recently watched" sort="watched" max=12 %}
+    {% include index/film-list.html title="Recent five-star films" sort="rating" min_rating="5" max=10 %}
   </div>
-  <div class="col-md-4">  
-
+  <div class="col-md-4">
+    {% include index/film-stats.html %}
     {% include index/time.html %}
-
-    {% include index/featured-terms.html field="subject" title="Top Subjects" btn-color="primary" %}
-
-    {% include index/featured-terms.html field="location" title="Locations" btn-color="outline-secondary" %}
-
-    {% include index/objects.html %}
-
+    {% include index/featured-terms.html field="creator" title="Most-watched directors" btn-color="primary" max=10 %}
+    {% include index/featured-terms.html field="location" title="Countries" btn-color="outline-secondary" max=10 %}
   </div>
   <div class="col-md-12">
-
     {% include index/data-download.html %}
-
   </div>
-  
 </div>

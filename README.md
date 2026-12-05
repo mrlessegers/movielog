@@ -1,71 +1,65 @@
-# CollectionBuilder-GH
+# Movielog
 
-A project to generate a free and simple digital collection site using [GitHub Pages](https://pages.github.com/) given:
+A personal film log built with [CollectionBuilder-GH](https://collectionbuilder.github.io/) and published on GitHub Pages at <https://mrlessegers.github.io/movielog/>.
 
-- a CSV of collection metadata
-- a folder of JPEG images, PDF documents, MP3s, or links to videos hosted on YouTube or Vimeo
+- `_data/movies.csv`: every film watched (the collection). One row per film.
+- `_data/watchlist.csv`: films to watch, shown on the Watchlist page.
+- `imports/`: raw exports from MUBI and Letterboxd, kept for reference (not published).
+- `scripts/movielog.py`: command-line tool that edits the two CSVs. Python 3, no extra packages.
 
-Visit the [demo site](https://collectionbuilder.github.io/collectionbuilder-gh/).
+## Day-to-day use
 
-## Build a Digital Collection
+Run these from the repo root, then commit and push. GitHub Pages rebuilds the site.
 
-Gather your digital objects together and create your metadata using the [CollectionBuilder-GH Metadata Template](https://docs.google.com/spreadsheets/d/1Uv9ytll0hysMOH1j-VL1lZx6PWvc1zf3L35sK_4IuzI/copy) and [metadata docs](https://collectionbuilder.github.io/cb-docs/docs/metadata/gh_metadata/). 
+```sh
+# add to the watchlist
+python3 scripts/movielog.py want "Sátántangó" --year 1994 --director "Béla Tarr" --note "clear a Sunday"
 
-Then click the green "use this template" button to create your repository, and add your metadata and configure the repository to fit your collection and settings following the [CollectionBuilder Docs](https://collectionbuilder.github.io/cb-docs/). 
+# log a film as watched (also removes it from the watchlist)
+python3 scripts/movielog.py watched "Sátántangó" --year 1994 --rating 4.5 --review "..." 
+#   --date YYYY-MM-DD (default today), --tags "cinema; rewatch", --director, --country
 
-Please feel free to ask questions in the main [CollectionBuilder discussion forum](https://github.com/CollectionBuilder/collectionbuilder.github.io/discussions).
+# take a film off the watchlist without watching it
+python3 scripts/movielog.py unwant "Sátántangó"
 
-**Note:** 
-Since CollectionBuilder-GH uses [GitHub Pages](https://pages.github.com/), it is only suitable for small collections, with lower resolution images. 
-GitHub repositories are limited to 1GB.
-For larger collections or those that require more customization, check out the [CollectionBuilder-CSV](https://github.com/CollectionBuilder/collectionbuilder-csv) template.
+python3 scripts/movielog.py stats
+```
 
-## CollectionBuilder-GH Quick Tutorial
+Ratings go from 0.5 to 5 in half stars, like Letterboxd.
+You can also edit either CSV directly on GitHub; the script fills in the derived columns (`stars`, `subject` decade, `objectid`) the next time it runs.
 
-Follow the [CollectionBuilder-GH Walkthrough](https://collectionbuilder.github.io/cb-docs/docs/walkthroughs/gh-walkthrough/) to set up a collection quickly using demo metadata and objects. 
+## Migrating from Letterboxd
 
-- [Demo Metadata](https://docs.google.com/spreadsheets/d/1x48Te3duPAxh53foEihQVKTfCKUjaCCbH7TrMMd_yU4/copy)
-- [Demo Objects](https://www.lib.uidaho.edu/collectionbuilder/demo-objects.zip)
+1. On Letterboxd go to Settings → Data → **Export your data** and download the zip.
+2. Copy it into `imports/` and run:
 
-## Teaching and Learning with CollectionBuilder-GH
+   ```sh
+   python3 scripts/movielog.py import-letterboxd imports/letterboxd-export.zip
+   ```
 
-CollectionBuilder-GH is intended as a simple template for hands-on teaching about digital libraries.
-It can be used in a workshop setting to take participants through digitization and metadata creation, to having a live collection site hosted on GitHub.
+   This reads `watched.csv`, `ratings.csv`, `diary.csv`, `reviews.csv` and `watchlist.csv`.
+   Films already in the log (from MUBI) are matched by title and year (±1) and merged:
+   the more recent rating wins, the latest watch date is kept, reviews from both are kept,
+   Letterboxd's title casing and link are added, and diary tags become tags.
+   Watchlist films you've already seen are skipped. Re-running the import is safe.
 
-CollectionBuilder-GH aims to be well documented and easy to configure by following the documentation, with the potential to scaffold learning of a multitude of transferable digital and data skills.
-A project in "minimal computing", it provides a depth of learning opportunities, allowing users to take complete ownership over the project and make their work open to the world.
+3. Letterboxd exports don't include directors or countries. To fill them in (and optionally add posters),
+   get a free API key from <https://www.themoviedb.org/settings/api> and run:
 
-Learn about:
+   ```sh
+   TMDB_API_KEY=... python3 scripts/movielog.py enrich            # director + country
+   TMDB_API_KEY=... python3 scripts/movielog.py enrich --posters  # also poster images on Browse
+   ```
 
-- Git and GitHub basics
-- [Markdown](https://guides.github.com/features/mastering-markdown/), plaintext writing and content creation
-- HTML, CSS, and JavaScript literacy
-- command line literacy
-- GitHub collaboration and project management
-- [Jekyll](https://jekyllrb.com/) basics
-- working in the Open, open source and open data
-- digital libraries concepts such as "collections as data", minimal computing, data-driven design
+Going the other way, `export-letterboxd out.csv` writes the MUBI history in Letterboxd's
+[import format](https://letterboxd.com/about/importing-data/) so it can be uploaded at <https://letterboxd.com/import/>.
 
-> We prefer commonly understood formats (such as CSV spreadsheets over YAML), and convention over configuration (follow the example over learn all the options).
+## Building locally
 
-----------
+```sh
+bundle install
+bundle exec jekyll serve
+```
 
-## CollectionBuilder 
-
-<https://collectionbuilder.github.io/>
-
-CollectionBuilder is a project of University of Idaho Library's [Digital Initiatives](https://www.lib.uidaho.edu/digital/) and the [Center for Digital Inquiry and Learning](https://cdil.lib.uidaho.edu) (CDIL) following the [Lib-Static](https://lib-static.github.io/) methodology. 
-Powered by the open source static site generator [Jekyll](https://jekyllrb.com/) and a modern static web stack, it puts collection metadata to work building beautiful sites.
-
-The basic theme is created using [Bootstrap](https://getbootstrap.com/).
-Metadata visualizations are built using open source libraries such as [DataTables](https://datatables.net/), [Leafletjs](http://leafletjs.com/), [Spotlight gallery](https://github.com/nextapps-de/spotlight), [lazysizes](https://github.com/aFarkas/lazysizes), and [Lunr.js](https://lunrjs.com/).
-Object metadata is exposed using [Schema.org](http://schema.org) and [Open Graph protocol](http://ogp.me/) standards.
-
-Questions can be directed to **collectionbuilder.team@gmail.com**
-
-## License
-
-CollectionBuilder documentation and general web content is licensed [Creative Commons Attribution-ShareAlike 4.0 International](http://creativecommons.org/licenses/by-sa/4.0/). 
-This license does *NOT* include any objects or images used in digital collections, which may have individually applied licenses described by a "rights" field.
-CollectionBuilder code is licensed [MIT](https://github.com/CollectionBuilder/collectionbuilder-csv/blob/master/LICENSE). 
-This license does not include external dependencies included in the `assets/lib` directory, which are covered by their individual licenses.
+Site settings are in `_config.yml` and `_data/theme.yml`; which fields appear where is set in the `_data/config-*.csv` files.
+See the [CollectionBuilder docs](https://collectionbuilder.github.io/cb-docs/) for details.

@@ -1,0 +1,483 @@
+#!/usr/bin/env python3
+"""Manage the movielog collection: watched films and watchlist.
+
+Data lives in two CSV files that CollectionBuilder reads:
+  _data/movies.csv     films you have watched (the collection)
+  _data/watchlist.csv  films you want to watch
+
+Commands (run from the repo root):
+  python3 scripts/movielog.py import-mubi imports/mubi-ratings.csv
+  python3 scripts/movielog.py import-letterboxd ~/Downloads/letterboxd-export.zip
+  python3 scripts/movielog.py want "Title" --year 1975 --director "Name" --note "why"
+  python3 scripts/movielog.py unwant "Title" [--year 1975]
+  python3 scripts/movielog.py watched "Title" --year 1975 --rating 4.5 [--date 2026-12-05] [--review "..."]
+  python3 scripts/movielog.py enrich            # fill director/country/poster from TMDB (needs TMDB_API_KEY)
+  python3 scripts/movielog.py export-letterboxd out.csv   # file you can import into Letterboxd
+  python3 scripts/movielog.py stats
+
+Only the Python standard library is used.
+"""
+import argparse
+import csv
+import datetime as dt
+import io
+import json
+import os
+import re
+import sys
+import unicodedata
+import urllib.parse
+import urllib.request
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MOVIES = os.path.join(ROOT, "_data", "movies.csv")
+WATCHLIST = os.path.join(ROOT, "_data", "watchlist.csv")
+
+MOVIE_FIELDS = [
+    "objectid", "title", "creator", "date", "location", "rating", "stars",
+    "watched", "rated_on", "review", "subject", "format", "filename",
+    "mubi_url", "letterboxd_url", "tmdb_id", "source",
+]
+WATCH_FIELDS = [
+    "title", "year", "director", "added", "note", "letterboxd_url", "mubi_url", "tmdb_id",
+]
+
+
+# ---------- helpers ----------
+
+def norm(title):
+    """Normalise a title for matching across services."""
+    t = unicodedata.normalize("NFKD", title or "")
+    t = "".join(c for c in t if not unicodedata.combining(c)).casefold()
+    t = t.replace("&", " and ")
+    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
+    return t
+
+
+def slug(title, year):
+    s = norm(title).replace(" ", "-") or "film"
+    return f"{s[:60].strip('-')}-{year}" if year else s[:60]
+
+
+def stars(rating):
+    if rating in ("", None):
+        return ""
+    r = float(rating)
+    return "★" * int(r) + ("½" if r - int(r) >= 0.5 else "")
+
+
+def fmt_rating(r):
+    if r in ("", None):
+        return ""
+    r = float(r)
+    return str(int(r)) if r == int(r) else str(r)
+
+
+def decade(year):
+    try:
+        return f"{int(year) // 10 * 10}s"
+    except (TypeError, ValueError):
+        return ""
+
+
+def split_multi(value):
+    return [v.strip() for v in (value or "").split(";") if v.strip()]
+
+
+def join_multi(values):
+    out = []
+    for v in values:
+        if v and v not in out:
+            out.append(v)
+    return "; ".join(out)
+
+
+def read_csv(path, fields):
+    if not os.path.exists(path):
+        return []
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    return [{k: (r.get(k) or "") for k in fields} for r in rows]
+
+
+def write_csv(path, rows, fields):
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def find(rows, title, year, title_key="title", year_key="date"):
+    """Find a row by normalised title and year (year may differ by 1 between services)."""
+    n = norm(title)
+    candidates = [r for r in rows if norm(r[title_key]) == n]
+    if not candidates:
+        return None
+    if not year:
+        return candidates[0] if len(candidates) == 1 else None
+    exact = [r for r in candidates if r[year_key] == str(year)]
+    if exact:
+        return exact[0]
+    for r in candidates:
+        try:
+            if abs(int(r[year_key]) - int(year)) <= 1:
+                return r
+        except ValueError:
+            pass
+    return None
+
+
+def finalize(row):
+    row["stars"] = stars(row["rating"])
+    row["rating"] = fmt_rating(row["rating"])
+    subjects = [s for s in split_multi(row["subject"]) if not re.fullmatch(r"\d{4}s", s)]
+    row["subject"] = join_multi([decade(row["date"])] + subjects)
+    if not row["format"]:
+        row["format"] = "record"
+    if not row["filename"] and row["format"] == "record":
+        row["filename"] = row["letterboxd_url"] or row["mubi_url"]
+    return row
+
+
+def unique_id(rows, title, year):
+    base = slug(title, year)
+    ids = {r["objectid"] for r in rows}
+    oid, n = base, 2
+    while oid in ids:
+        oid, n = f"{base}-{n}", n + 1
+    return oid
+
+
+class Store:
+    def __init__(self):
+        self.movies = read_csv(MOVIES, MOVIE_FIELDS)
+        self.watchlist = read_csv(WATCHLIST, WATCH_FIELDS)
+
+    def save(self):
+        for r in self.movies:
+            finalize(r)
+        self.movies.sort(key=lambda r: (r["watched"] or "0000", r["title"]), reverse=True)
+        self.watchlist.sort(key=lambda r: (r["added"] or "0000", r["title"]), reverse=True)
+        write_csv(MOVIES, self.movies, MOVIE_FIELDS)
+        write_csv(WATCHLIST, self.watchlist, WATCH_FIELDS)
+
+    def upsert_movie(self, rec, prefer_title=False):
+        """Merge a watched film into the collection. Returns 'added' or 'merged'."""
+        row = find(self.movies, rec["title"], rec.get("date"))
+        if row is None:
+            row = {k: "" for k in MOVIE_FIELDS}
+            row["objectid"] = unique_id(self.movies, rec["title"], rec.get("date"))
+            self.movies.append(row)
+            status = "added"
+            prefer_title = True
+        else:
+            status = "merged"
+        if prefer_title and rec.get("title"):
+            row["title"] = rec["title"]
+        for k in ("creator", "date", "location", "mubi_url", "letterboxd_url", "tmdb_id"):
+            if rec.get(k) and not row[k]:
+                row[k] = rec[k]
+        # keep the most recent rating
+        if rec.get("rating") not in ("", None) and (
+            row["rating"] == "" or (rec.get("rated_on") or "") >= row["rated_on"]
+        ):
+            row["rating"] = str(rec["rating"])
+            row["rated_on"] = rec.get("rated_on") or row["rated_on"]
+        # keep the most recent watch date
+        if rec.get("watched") and rec["watched"] > row["watched"]:
+            row["watched"] = rec["watched"]
+        # keep every distinct review
+        new_review = (rec.get("review") or "").strip()
+        if new_review and new_review not in row["review"]:
+            row["review"] = f"{row['review']}\n\n{new_review}".strip()
+        row["subject"] = join_multi(split_multi(row["subject"]) + split_multi(rec.get("subject")))
+        row["source"] = join_multi(split_multi(row["source"]) + split_multi(rec.get("source")))
+        # a film you watched leaves the watchlist
+        hit = find(self.watchlist, row["title"], row["date"], year_key="year")
+        if hit:
+            self.watchlist.remove(hit)
+        return status
+
+
+# ---------- commands ----------
+
+def cmd_import_mubi(args):
+    store = Store()
+    counts = {"added": 0, "merged": 0}
+    with open(args.csv, newline="", encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            director = re.sub(r"\s*&\s*\d+\s+more$", "", r["Director"]).strip()
+            rec = {
+                "title": r["Title"],
+                "creator": join_multi([d.strip() for d in director.split(",")]),
+                "date": r["Year"],
+                "location": r["Country"],
+                "rating": r["Rating (out of 5)"],
+                "rated_on": r["Date Rated"],
+                "watched": r["Date Rated"],  # MUBI only records when you rated
+                "review": r["Review"],
+                "mubi_url": r["MUBI URL"],
+                "source": "MUBI",
+            }
+            counts[store.upsert_movie(rec)] += 1
+    store.save()
+    print(f"MUBI: {counts['added']} added, {counts['merged']} merged. Total films: {len(store.movies)}")
+
+
+def _lb_files(path):
+    """Yield (name, text) for the CSVs in a Letterboxd export zip or folder."""
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            for name in z.namelist():
+                if name.endswith(".csv") and "/" not in name.strip("/"):
+                    yield name, z.read(name).decode("utf-8-sig")
+    else:
+        for name in os.listdir(path):
+            if name.endswith(".csv"):
+                with open(os.path.join(path, name), encoding="utf-8-sig") as f:
+                    yield name, f.read()
+
+
+def cmd_import_letterboxd(args):
+    files = dict(_lb_files(args.export))
+    if not files:
+        sys.exit("No CSV files found. Point this at the Letterboxd export .zip or its unzipped folder.")
+    store = Store()
+    counts = {"added": 0, "merged": 0}
+
+    def rows(name):
+        return list(csv.DictReader(io.StringIO(files.get(name, ""))))
+
+    def base(r):
+        return {"title": r["Name"], "date": r["Year"], "letterboxd_url": r.get("Letterboxd URI", ""),
+                "source": "Letterboxd"}
+
+    # watched.csv: every film marked watched; Date is when it was logged
+    for r in rows("watched.csv"):
+        rec = base(r)
+        rec["watched"] = r["Date"]
+        counts[store.upsert_movie(rec, prefer_title=True)] += 1
+    # ratings.csv: current rating per film
+    for r in rows("ratings.csv"):
+        rec = base(r)
+        rec.update(rating=r["Rating"], rated_on=r["Date"])
+        counts[store.upsert_movie(rec, prefer_title=True)] += 1
+    # diary.csv and reviews.csv: actual watch dates, tags, reviews
+    for name in ("diary.csv", "reviews.csv"):
+        for r in rows(name):
+            rec = base(r)
+            rec["watched"] = r.get("Watched Date") or r["Date"]
+            rec["subject"] = "; ".join(t.strip() for t in (r.get("Tags") or "").split(",") if t.strip())
+            rec["review"] = r.get("Review", "")
+            # the diary URI points at the diary entry, not the film page; don't overwrite
+            if store_has(store, rec):
+                rec.pop("letterboxd_url")
+            counts[store.upsert_movie(rec, prefer_title=True)] += 1
+
+    wl_added = 0
+    for r in rows("watchlist.csv"):
+        if find(store.movies, r["Name"], r["Year"]):
+            continue
+        if find(store.watchlist, r["Name"], r["Year"], year_key="year"):
+            continue
+        store.watchlist.append({"title": r["Name"], "year": r["Year"], "director": "",
+                                "added": r["Date"], "note": "",
+                                "letterboxd_url": r.get("Letterboxd URI", ""), "mubi_url": "",
+                                "tmdb_id": ""})
+        wl_added += 1
+    store.save()
+    print(f"Letterboxd: {counts['added']} new films, {counts['merged']} records merged into existing films, "
+          f"{wl_added} added to watchlist.")
+    print(f"Total films: {len(store.movies)}, watchlist: {len(store.watchlist)}")
+    missing = sum(1 for m in store.movies if not m["creator"])
+    if missing:
+        print(f"{missing} films have no director/country (Letterboxd exports don't include them). "
+              "Run `enrich` with a TMDB API key to fill them in.")
+
+
+def store_has(store, rec):
+    return find(store.movies, rec["title"], rec.get("date")) is not None
+
+
+def cmd_want(args):
+    store = Store()
+    if find(store.movies, args.title, args.year):
+        print(f"Note: you've already logged “{args.title}” as watched.")
+    if find(store.watchlist, args.title, args.year, year_key="year"):
+        sys.exit(f"“{args.title}” is already on the watchlist.")
+    store.watchlist.append({"title": args.title, "year": args.year or "", "director": args.director or "",
+                            "added": dt.date.today().isoformat(), "note": args.note or "",
+                            "letterboxd_url": args.url or "", "mubi_url": "", "tmdb_id": ""})
+    store.save()
+    print(f"Added “{args.title}” to the watchlist ({len(store.watchlist)} films).")
+
+
+def cmd_unwant(args):
+    store = Store()
+    hit = find(store.watchlist, args.title, args.year, year_key="year")
+    if not hit:
+        sys.exit(f"“{args.title}” is not on the watchlist (add --year if there are several).")
+    store.watchlist.remove(hit)
+    store.save()
+    print(f"Removed “{hit['title']}” from the watchlist.")
+
+
+def cmd_watched(args):
+    store = Store()
+    wl = find(store.watchlist, args.title, args.year, year_key="year")
+    year = args.year or (wl["year"] if wl else "")
+    rec = {"title": args.title, "date": year, "creator": args.director or (wl["director"] if wl else ""),
+           "location": args.country or "", "rating": args.rating if args.rating is not None else "",
+           "rated_on": args.date, "watched": args.date, "review": args.review or "",
+           "subject": args.tags or "", "letterboxd_url": args.url or (wl["letterboxd_url"] if wl else ""),
+           "source": "movielog"}
+    status = store.upsert_movie(rec, prefer_title=True)
+    store.save()
+    print(f"{'Logged' if status == 'added' else 'Updated'} “{args.title}”"
+          f"{' and removed it from the watchlist' if wl else ''}.")
+
+
+def tmdb(path, key, **params):
+    params["api_key"] = key
+    url = f"https://api.themoviedb.org/3/{path}?{urllib.parse.urlencode(params)}"
+    with urllib.request.urlopen(url, timeout=20) as resp:
+        return json.load(resp)
+
+
+def cmd_enrich(args):
+    key = os.environ.get("TMDB_API_KEY")
+    if not key:
+        sys.exit("Set TMDB_API_KEY (free at https://www.themoviedb.org/settings/api) and run again.")
+    store = Store()
+    todo = [m for m in store.movies if args.all or not (m["creator"] and m["location"] and m["tmdb_id"])]
+    if args.limit:
+        todo = todo[: args.limit]
+    done = 0
+    for m in todo:
+        try:
+            if m["tmdb_id"]:
+                movie_id = m["tmdb_id"]
+            else:
+                q = {"query": m["title"]}
+                if m["date"]:
+                    q["year"] = m["date"]
+                res = tmdb("search/movie", key, **q).get("results") or []
+                if not res and m["date"]:
+                    res = tmdb("search/movie", key, query=m["title"]).get("results") or []
+                if not res:
+                    print(f"  not found: {m['title']} ({m['date']})")
+                    continue
+                movie_id = res[0]["id"]
+            d = tmdb(f"movie/{movie_id}", key, append_to_response="credits")
+        except Exception as e:  # network or API error: skip this film
+            print(f"  error for {m['title']}: {e}")
+            continue
+        m["tmdb_id"] = str(movie_id)
+        directors = [c["name"] for c in d.get("credits", {}).get("crew", []) if c.get("job") == "Director"]
+        if directors and not m["creator"]:
+            m["creator"] = join_multi(directors)
+        countries = [c["name"] for c in d.get("production_countries", [])]
+        if countries and not m["location"]:
+            m["location"] = countries[0]
+        if not m["date"] and d.get("release_date"):
+            m["date"] = d["release_date"][:4]
+        if args.posters and d.get("poster_path"):
+            m["filename"] = f"https://image.tmdb.org/t/p/w342{d['poster_path']}"
+            m["format"] = "image/jpeg"
+        done += 1
+        if done % 25 == 0:
+            store.save()
+            print(f"  {done}/{len(todo)}")
+    store.save()
+    print(f"Enriched {done} of {len(todo)} films.")
+
+
+def cmd_export_letterboxd(args):
+    """Write a CSV in Letterboxd's import format (to bring MUBI history into Letterboxd)."""
+    store = Store()
+    rows = [m for m in store.movies if args.include_letterboxd or "Letterboxd" not in m["source"]]
+    with open(args.out, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["Title", "Year", "Directors", "Rating", "WatchedDate", "Review", "tmdbID"])
+        for m in rows:
+            w.writerow([m["title"], m["date"], m["creator"].replace("; ", ", "), m["rating"],
+                        m["watched"], m["review"], m["tmdb_id"]])
+    print(f"Wrote {len(rows)} films to {args.out}. Import at https://letterboxd.com/import/")
+
+
+def cmd_stats(args):
+    store = Store()
+    ms = store.movies
+    rated = [float(m["rating"]) for m in ms if m["rating"]]
+    print(f"Films watched: {len(ms)}   Watchlist: {len(store.watchlist)}")
+    if rated:
+        print(f"Average rating: {sum(rated) / len(rated):.2f} over {len(rated)} rated films")
+    by_year = {}
+    for m in ms:
+        y = (m["watched"] or "????")[:4]
+        by_year[y] = by_year.get(y, 0) + 1
+    for y in sorted(by_year):
+        print(f"  {y}: {by_year[y]}")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("import-mubi", help="import a MUBI ratings CSV")
+    s.add_argument("csv")
+    s.set_defaults(func=cmd_import_mubi)
+
+    s = sub.add_parser("import-letterboxd", help="import a Letterboxd export (.zip or folder)")
+    s.add_argument("export")
+    s.set_defaults(func=cmd_import_letterboxd)
+
+    s = sub.add_parser("want", help="add a film to the watchlist")
+    s.add_argument("title")
+    s.add_argument("--year")
+    s.add_argument("--director")
+    s.add_argument("--note")
+    s.add_argument("--url")
+    s.set_defaults(func=cmd_want)
+
+    s = sub.add_parser("unwant", help="remove a film from the watchlist")
+    s.add_argument("title")
+    s.add_argument("--year")
+    s.set_defaults(func=cmd_unwant)
+
+    s = sub.add_parser("watched", help="log a film you watched (removes it from the watchlist)")
+    s.add_argument("title")
+    s.add_argument("--year")
+    s.add_argument("--rating", type=float, help="0.5 to 5")
+    s.add_argument("--date", default=dt.date.today().isoformat(), help="YYYY-MM-DD, default today")
+    s.add_argument("--director")
+    s.add_argument("--country")
+    s.add_argument("--review")
+    s.add_argument("--tags", help="semicolon separated")
+    s.add_argument("--url")
+    s.set_defaults(func=cmd_watched)
+
+    s = sub.add_parser("enrich", help="fill director/country (and posters) from TMDB")
+    s.add_argument("--posters", action="store_true", help="also add poster images")
+    s.add_argument("--all", action="store_true", help="look up every film, not just incomplete ones")
+    s.add_argument("--limit", type=int)
+    s.set_defaults(func=cmd_enrich)
+
+    s = sub.add_parser("export-letterboxd", help="write a Letterboxd import CSV")
+    s.add_argument("out")
+    s.add_argument("--include-letterboxd", action="store_true",
+                   help="also include films that came from Letterboxd")
+    s.set_defaults(func=cmd_export_letterboxd)
+
+    s = sub.add_parser("stats", help="print a summary")
+    s.set_defaults(func=cmd_stats)
+
+    args = p.parse_args()
+    if getattr(args, "rating", None) is not None and not 0.5 <= args.rating <= 5:
+        sys.exit("--rating must be between 0.5 and 5")
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,7 @@
 field,display_name
 title,Title
-date,Date
-description,Description
-subject,Subjects
+creator,Director
+date,Year
+location,Country
+stars,Rating
+watched,Watched

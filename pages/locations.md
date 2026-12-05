@@ -1,5 +1,5 @@
 ---
-title: Locations
+title: Countries
 layout: cloud
 permalink: /locations.html
 # Default locations page is configured in "_data/theme.yml"
@@ -8,7 +8,7 @@ permalink: /locations.html
 cloud-fields: site.data.theme.locations-fields
 ---
 
-## Browse Locations
+## Countries
 
-Use this word cloud visualization to browse locations.
+Films by country of production.
 Word size is determined by frequency and all words link to a corresponding collection search.
