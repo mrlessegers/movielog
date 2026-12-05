@@ -120,7 +120,8 @@ layout: default
 {% include js/review-format.html %}
 <script>
 (function () {
-  var DATA_URL = {{ '/assets/data/films.json' | relative_url | jsonify }};
+  {%- assign data_v = site.time | date: '%s' -%}
+  var DATA_URL = {{ '/assets/data/films.json' | relative_url | append: '?v=' | append: data_v | jsonify }};
   var ITEM = {{ '/item.html?id=' | relative_url | jsonify }};
   var R = window.movielogReview, esc = R.esc;
   var ESSAY = 150, EXCERPT = 80;

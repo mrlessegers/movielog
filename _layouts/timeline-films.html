@@ -89,7 +89,8 @@ layout: default
 
 <script>
 (function () {
-  var DATA_URL = {{ '/assets/data/timeline-films.json' | relative_url | jsonify }};
+  {%- assign data_v = site.time | date: '%s' -%}
+  var DATA_URL = {{ '/assets/data/timeline-films.json' | relative_url | append: '?v=' | append: data_v | jsonify }};
   var ITEM_URL = {{ '/item.html?id=' | relative_url | jsonify }};
   var SRC_NAME = { m: 'MUBI', l: 'Letterboxd', b: 'MUBI + Letterboxd', o: 'elsewhere' };
   var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
