@@ -360,6 +360,13 @@ def _lb_files(path):
                     yield name, f.read()
 
 
+def _clean_director(text, year=""):
+    """MUBI cards show e.g. 'ANDY WARHOL 1963' or 'A, B 2001': drop the year, fix capitals, ';'-separate."""
+    t = re.sub(r"\s*\b(18|19|20)\d\d\s*$", "", (text or "").strip())
+    names = [n.strip() for n in re.split(r",|&| and ", t) if n.strip()]
+    return join_multi(smart_title(n.upper()) if n == n.upper() else n for n in names)
+
+
 def cmd_import_mubi_watchlist(args):
     """Add films from a MUBI watchlist CSV (title,year,director,mubi_url) that aren't watched or listed yet."""
     store = Store()
@@ -370,7 +377,8 @@ def cmd_import_mubi_watchlist(args):
     added, seen, listed = [], [], 0
     today = dt.date.today().isoformat()
     for r in rows:
-        title = smart_title((r.get("title") or "").strip())
+        raw = (r.get("title") or "").strip()
+        title = smart_title(raw.upper()) if raw == raw.lower() else smart_title(raw)   # slug-style titles
         year = (r.get("year") or "").strip()
         url = (r.get("mubi_url") or "").strip()
         slug = url.rstrip("/").split("/films/")[-1] if url else ""
@@ -387,7 +395,7 @@ def cmd_import_mubi_watchlist(args):
             listed += 1
             continue
         store.watchlist.append({k: "" for k in WATCH_FIELDS} | {
-            "title": title, "year": year, "director": (r.get("director") or "").replace(", ", "; ").strip(),
+            "title": title, "year": year, "director": _clean_director(r.get("director"), year),
             "added": args.date or today, "note": args.note or "", "mubi_url": url})
         wl_urls.add(slug)
         added.append(f"{title} ({year})" if year else title)
@@ -577,8 +585,10 @@ def _enrich_watchlist(store, key, args):
             print(f"  error for {w['title']}: {type(e).__name__}")
             continue
         w["tmdb_id"] = str(movie_id)
+        if d.get("title") and norm(d["title"]) == norm(w["title"]) and d["title"] != w["title"]:
+            w["title"] = d["title"]               # same title, TMDB's punctuation and casing
         directors = [c["name"] for c in d.get("credits", {}).get("crew", []) if c.get("job") == "Director"]
-        if directors and not w["director"]:
+        if directors:
             w["director"] = join_multi(directors)
         if not w["country"] or args.all:
             w["country"] = _country(d) or w["country"]
