@@ -1,5 +1,6 @@
 # Fills missing running times in _data/movies.csv and _data/watchlist.csv.
 # Run it from the Actions tab: "Fill running times" > Run workflow. Safe to run again; it only fills blanks.
+# MUBI limits how fast it answers, so the MUBI part stops after 45 minutes; run again to continue.
 # Uses Wikidata and MUBI, which need no key, and TMDB too if the repository has a TMDB_API_KEY secret.
 name: Fill running times
 
