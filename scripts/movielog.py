@@ -876,6 +876,36 @@ def _enrich_watchlist(store, key, args):
         print(f"  not found: {t}")
 
 
+def cmd_stills(args):
+    """Give log films that have a TMDB id but no picture a TMDB still (a poster if there is no still).
+    Films with a MUBI id already show MUBI's still; films with neither id are left to `match`."""
+    key = os.environ.get("TMDB_API_KEY")
+    if not key:
+        sys.exit("Set TMDB_API_KEY (free at https://www.themoviedb.org/settings/api) and run again.")
+    store = Store()
+    todo = [m for m in store.movies if m["tmdb_id"] and not m["mubi_id"] and not _has_image(m)]
+    done, missed = 0, []
+    for m in todo:
+        try:
+            d = _tmdb_details(key, m["tmdb_id"])
+        except Exception as e:
+            print(f"  TMDB error for {m['title']}: {type(e).__name__}")
+            continue
+        path = d.get("backdrop_path") or d.get("poster_path")
+        if not path:
+            missed.append(f"{m['title']} ({m['date']})")
+            continue
+        size = "w780" if path == d.get("backdrop_path") else "w342"
+        m["filename"], m["format"] = f"https://image.tmdb.org/t/p/{size}{path}", "image/jpeg"
+        if d.get("runtime") and not m["runtime"]:
+            m["runtime"] = str(d["runtime"])
+        done += 1
+    store.save()
+    print(f"Stills: added {done} of {len(todo)} log films with a TMDB id and no picture.")
+    for t in missed:
+        print(f"  TMDB has no picture for: {t}")
+
+
 def cmd_enrich(args):
     key = os.environ.get("TMDB_API_KEY")
     if not key:
@@ -1511,6 +1541,9 @@ def main():
     s.add_argument("--year")
     s.add_argument("--watchlist", action="store_true", help="only look on the watchlist")
     s.set_defaults(func=cmd_set_image)
+
+    s = sub.add_parser("stills", help="TMDB stills for log films that have a TMDB id but no picture (TMDB_API_KEY)")
+    s.set_defaults(func=cmd_stills)
 
     s = sub.add_parser("enrich", help="fill director/country (and posters) from TMDB")
     s.add_argument("--posters", action="store_true", help="add poster images to films with no picture")
