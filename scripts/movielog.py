@@ -973,6 +973,48 @@ def _mubi_runtime(mubi_id):
     return d.get("duration") or None
 
 
+def _mubi_fill(store, todo, fill, minutes):
+    """Look films up on MUBI one at a time, politely: about one request a second, and on HTTP 429
+    (too many requests) wait as long as MUBI asks (or 30 s, doubling) and try the same film again.
+    Stops after `minutes`, saving as it goes, so a later run carries on where this one stopped."""
+    import urllib.error
+    deadline = time.monotonic() + minutes * 60
+    delay, strikes, done, left = 1.0, 0, 0, [t for t in todo if not t[0]["runtime"]]
+    print(f"  MUBI: {len(left)} films to look up (stopping after {minutes} min)")
+    for n, (row, _, mubi_id, _) in enumerate(left):
+        if time.monotonic() > deadline:
+            print(f"  MUBI: time is up with {len(left) - n} films still to look up. Run again to continue.")
+            break
+        if strikes >= 20:
+            print("  MUBI: 20 errors in a row, stopping. Run again later to continue.")
+            break
+        for attempt in range(6):
+            try:
+                fill(row, _mubi_runtime(mubi_id), "MUBI")
+                strikes = 0
+                break
+            except urllib.error.HTTPError as e:
+                if e.code == 429 and attempt < 5 and time.monotonic() < deadline:
+                    ra = e.headers.get("Retry-After", "")
+                    wait = int(ra) if ra.isdigit() else min(30 * 2 ** attempt, 300)
+                    delay = min(delay * 1.5, 5.0)            # and go slower from now on
+                    print(f"  MUBI: too many requests, waiting {wait} s (now {delay:.1f} s between films)")
+                    time.sleep(wait)
+                    continue
+                strikes += e.code != 404                   # 404: MUBI doesn't know the film
+                print(f"  MUBI error for {row['title']}: HTTP {e.code}")
+                break
+            except Exception as e:
+                strikes += 1
+                print(f"  MUBI error for {row['title']}: {type(e).__name__} {e}")
+                break
+        done += 1
+        if done % 50 == 0:
+            store.save()
+            print(f"  MUBI: {done}/{len(left)}")
+        time.sleep(delay)
+
+
 def _lb_slug(url):
     m = re.search(r"letterboxd\.com/film/([^/]+)", url or "")
     return m.group(1) if m else ""
@@ -1020,18 +1062,7 @@ def cmd_runtimes(args):
         print("  TMDB skipped (no TMDB_API_KEY)")
 
     if not args.no_mubi:
-        errors = 0
-        for row, _, mubi_id, _ in todo:
-            if row["runtime"] or not mubi_id or errors >= 20:
-                continue
-            try:
-                fill(row, _mubi_runtime(mubi_id), "MUBI")
-            except Exception as e:
-                errors += 1
-                print(f"  MUBI error for {row['title']}: {type(e).__name__} {e}")
-            time.sleep(0.25)
-        if errors >= 20:
-            print("  MUBI lookups stopped after 20 errors")
+        _mubi_fill(store, [t for t in todo if t[2]], fill, args.mubi_minutes)
 
     store.save()
     missing = [t[0] for t in todo if not t[0]["runtime"]]
@@ -1244,6 +1275,7 @@ def main():
     s.add_argument("--title", help="only this film (with --year to tell films apart)")
     s.add_argument("--year")
     s.add_argument("--no-mubi", action="store_true", help="skip the MUBI lookup")
+    s.add_argument("--mubi-minutes", type=float, default=45, help="stop the MUBI lookup after this many minutes (default 45)")
     s.add_argument("--report", help="also write the films still missing a running time to this file")
     s.add_argument("-v", "--verbose", action="store_true")
     s.set_defaults(func=cmd_runtimes)
