@@ -13,7 +13,7 @@
 /* add items */
 var items = [
     {% for i in items %}
-    { "title":{{ i.title | strip | jsonify }}, "format":{% if i.format %}{{ i.format | jsonify }}{% else %}""{% endif %}, {% for f in fields %}{% if i[f.field] %}{{ f.field | jsonify }}:{{ i[f.field] | strip | jsonify }},{% endif %}{% endfor %} {% if i.youtubeid %} "youtube": {{ i.youtubeid | jsonify }}, {% endif %}{% if  i.filename contains '/' %}"filename": "{{ i.filename }}" {% else %}"filename":"{{ '/objects/' | relative_url | append: i.filename }}"{% endif %}, "link": "{% if i.parentid %}{{ i.parentid }}#{{ i.objectid }}{% else %}{{ i.objectid }}{% endif %}", "id":{{ i.objectid | jsonify }} }{% unless forloop.last %},{% endunless %}{% endfor %}
+    { "title":{{ i.title | strip | jsonify }}, "format":{% if i.format %}{{ i.format | jsonify }}{% else %}""{% endif %}, {% for f in fields %}{% if i[f.field] %}{{ f.field | jsonify }}:{{ i[f.field] | strip | jsonify }},{% endif %}{% endfor %} {% if i.youtubeid %} "youtube": {{ i.youtubeid | jsonify }}, {% endif %}{% if  i.filename contains '/' %}"filename": "{{ i.filename }}" {% else %}"filename":"{{ '/objects/' | relative_url | append: i.filename }}"{% endif %}, "rating":{{ i.rating | default: "" | jsonify }}, "runtime":{{ i.runtime | default: "" | jsonify }}, "link": "{% if i.parentid %}{{ i.parentid }}#{{ i.objectid }}{% else %}{{ i.objectid }}{% endif %}", "id":{{ i.objectid | jsonify }} }{% unless forloop.last %},{% endunless %}{% endfor %}
 ];
 
 /* watchlist films, mapped onto the same fields as the log (creator, date, location; "watched" holds the date added) */
@@ -51,7 +51,7 @@ function makeCard(obj, idx) {
         card += '<span class="d-block film-card-meta">' + [obj.watched ? 'on the list since ' + since(obj.watched) : '', dur(obj.runtime)].filter(Boolean).map(esc).join(' · ') + '</span>' +
             (obj.note ? '<p class="film-card-note">' + esc(obj.note) + '</p>' : '');
     } else card +=
-        '<span class="d-block film-card-meta">' + (obj.stars ? '<a class="browse-facet stars" href="#' + encodeURIComponent(obj.stars) + '" title="Show films rated ' + esc(obj.stars) + '">' + esc(obj.stars) + '</a> · ' : '') + (obj.watched ? 'seen ' + esc(obj.watched) : '') + '</span>';
+        '<span class="d-block film-card-meta">' + (obj.stars ? '<a class="browse-facet stars" href="#' + encodeURIComponent(obj.stars) + '" title="Show films rated ' + esc(obj.stars) + '">' + esc(obj.stars) + '</a> · ' : '') + [obj.watched ? 'seen ' + esc(obj.watched) : '', esc(dur(obj.runtime))].filter(Boolean).join(' · ') + '</span>';
     if (obj.location) {
         card += '<div class="mt-2">' + obj.location.split(';').filter(function (c) { return c.trim(); }).map(function (c) {
             return '<a class="tag" href="#' + encodeURIComponent(c.trim()) + '">' + esc(c.trim()) + '</a>';
@@ -81,7 +81,7 @@ function filterItems(arr,q) {
         for (var i = 0, len = arr.length; i < len; i++) {
             var val = "";
             for (var k in arr[i]) { 
-                if (k != "img" && k != "want") { val += arr[i][k] + " "; }
+                if (k != "img" && k != "want" && k != "runtime" && k != "rating") { val += arr[i][k] + " "; }
             }
             if(val.toUpperCase().indexOf(q) != -1){
                 filteredItems.push(arr[i]);
@@ -166,8 +166,9 @@ document.querySelectorAll('.browse-view').forEach(function (b) {
         if (view === 'watchlist') url.searchParams.set('view', 'watchlist'); else url.searchParams.delete('view');
         history.replaceState(null, '', url);
         applyView();
-        if (view === 'watchlist' && sortState.field === 'stars') { sortState = { field: 'random', desc: false }; paintSort(); }
+        if (view === 'watchlist' && sortState.field === 'stars') { sortState = { field: 'random', desc: false }; saveSort(); }
         if (sortState.field !== 'random') sorting(items, sortState.field, sortState.desc);
+        paintSort();
         filterItems(items, filterTextBox.value);
     });
 });
@@ -209,41 +210,88 @@ window.addEventListener("hashchange", function() {
     }
 });
 
-/* item array sorting function */
-/* sort buttons: click to sort, click the active one again to reverse */
-var DEFAULT_DESC = { date: true, stars: true, watched: true };
+/* sorting: click a sort to use it, click it again to reverse; kept in ?sort= (e.g. ?sort=runtime-desc) */
+var SORTS = {
+    random:  { label: 'random order' },
+    title:   { label: 'title', type: 'title', up: 'A to Z', down: 'Z to A' },
+    date:    { label: 'year', type: 'num', desc: true, up: 'oldest first', down: 'newest first' },
+    stars:   { label: 'rating', key: 'rating', type: 'num', desc: true, up: 'lowest first', down: 'highest first' },
+    watched: { label: 'date watched', want: 'date added', type: 'text', desc: true, up: 'earliest first', down: 'latest first' },
+    runtime: { label: 'running time', type: 'num', desc: true, up: 'shortest first', down: 'longest first' },
+    creator: { label: 'director', type: 'person', up: 'A to Z by surname', down: 'Z to A by surname' }
+};
+var collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+function titleKey(t) { return String(t || '').replace(/^\W+/, '').replace(/^(the|a|an|les?|la|l'|el|los|las|il|der|die|das|ang|mga)\s+/i, ''); }
+function surnameKey(c) {
+    var first = String(c || '').split(';')[0].replace(/\(.*?\)/g, '').trim(), parts = first.split(/\s+/);
+    return parts.length > 1 ? parts[parts.length - 1] + ' ' + parts.slice(0, -1).join(' ') : first;
+}
+function sortValue(o, s) {
+    var v = o[s.key || sortState.field];
+    if (v == null || v === '') return null;
+    if (s.type === 'num') { v = parseFloat(v); return isNaN(v) ? null : v; }
+    if (s.type === 'title') return titleKey(v);
+    if (s.type === 'person') return surnameKey(v);
+    return String(v);
+}
 var sortState = { field: 'random', desc: false };
 function sorting(arr, field, desc) {
+    var s = SORTS[field];
     arr.sort(function (a, b) {
-        var x = a[field], y = b[field];
-        if (x == null || x === '') return 1;
-        if (y == null || y === '') return -1;
-        x = String(x).toUpperCase(); y = String(y).toUpperCase();
-        var d = x < y ? -1 : x > y ? 1 : 0;
-        return desc ? -d : d;
+        var x = sortValue(a, s), y = sortValue(b, s);
+        if (x === null && y === null) return collator.compare(titleKey(a.title), titleKey(b.title));
+        if (x === null) return 1;                      // films without a value always go last
+        if (y === null) return -1;
+        var d = typeof x === 'number' ? x - y : collator.compare(x, y);
+        if (desc) d = -d;
+        return d || collator.compare(titleKey(a.title), titleKey(b.title));
     });
 }
 var sortButtons = document.querySelectorAll(".browse-sort");
+var sortHint = document.querySelector('#sortHint');
 function paintSort() {
+    var s = SORTS[sortState.field];
     sortButtons.forEach(function (b) {
         var on = b.dataset.sort === sortState.field;
         b.setAttribute('aria-pressed', String(on));
         var dir = b.querySelector('.dir');
         if (dir) dir.textContent = on ? (sortState.desc ? ' ↓' : ' ↑') : '';
-        if (on && b.dataset.sort !== 'random') b.title = 'Click again to reverse';
+        b.title = on && b.dataset.sort !== 'random' ? 'Click again to reverse' : b.dataset.sort === 'random' ? 'Shuffle again' : '';
     });
+    if (sortHint) {
+        var missing = 0;
+        if (sortState.field !== 'random') items.forEach(function (o) { if (sortValue(o, s) === null) missing++; });
+        sortHint.textContent = sortState.field === 'random' ? '' :
+            (sortState.desc ? s.down : s.up) + (missing ? ' · ' + missing.toLocaleString() + ' without ' + (view === 'watchlist' && s.want ? s.want : s.label) + ' at the end' : '');
+    }
+}
+function saveSort() {
+    var url = new URL(location.href);
+    if (sortState.field === 'random') url.searchParams.delete('sort');
+    else url.searchParams.set('sort', sortState.field + (sortState.desc ? '-desc' : '-asc'));
+    history.replaceState(null, '', url);
+}
+function applySort() {
+    if (sortState.field === 'random') shuffle(items); else sorting(items, sortState.field, sortState.desc);
+    paintSort();
+    filterItems(items, filterTextBox.value);
 }
 sortButtons.forEach(function (button) {
     button.addEventListener("click", function () {
         var field = button.dataset.sort;
         if (field === sortState.field && field !== 'random') sortState.desc = !sortState.desc;
-        else { sortState.field = field; sortState.desc = !!DEFAULT_DESC[field]; }
-        if (field === 'random') shuffle(items); else sorting(items, field, sortState.desc);
-        paintSort();
-        filterItems(items, filterTextBox.value);
+        else { sortState.field = field; sortState.desc = !!SORTS[field].desc; }
+        saveSort();
+        applySort();
     });
 });
-paintSort();
+(function () {   // ?sort= from the URL
+    var m = /^(\w+?)(?:-(asc|desc))?$/.exec(new URLSearchParams(location.search).get('sort') || '');
+    if (m && SORTS[m[1]] && !(m[1] === 'stars' && view === 'watchlist')) {
+        sortState = { field: m[1], desc: m[2] ? m[2] === 'desc' : !!SORTS[m[1]].desc };
+        applySort();
+    } else paintSort();
+})();
 
 /* quick filter buttons (ratings, decades): click to filter, click again to clear */
 var quickButtons = document.querySelectorAll(".browse-quick");
