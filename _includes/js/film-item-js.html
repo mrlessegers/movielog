@@ -3,7 +3,7 @@
 (function () {
   var DATA_URL = {{ '/assets/data/films.json' | relative_url | jsonify }};
   var ITEM = {{ '/item.html?id=' | relative_url | jsonify }};
-  var BROWSE = {{ '/browse.html#' | relative_url | jsonify }};
+  var BROWSE = {{ '/browse.html' | relative_url | append: '#' | jsonify }};
   var TIMELINE = {{ '/timeline.html' | relative_url | jsonify }};
   var SITE = {{ site.title | jsonify }};
   var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
