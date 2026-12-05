@@ -14,6 +14,7 @@ Commands (run from the repo root):
   python3 scripts/movielog.py edit "Title" --year 1975 --director "Name" --rating 4 [--watchlist]
   python3 scripts/movielog.py set-image "Title" https://…/still.jpg [--year 1975]
   python3 scripts/movielog.py enrich            # fill director/country/poster from TMDB (needs TMDB_API_KEY)
+  python3 scripts/movielog.py runtimes          # fill running times (Wikidata, then TMDB if TMDB_API_KEY is set, then MUBI)
   python3 scripts/movielog.py export-letterboxd out.csv   # file you can import into Letterboxd
   python3 scripts/movielog.py stats
 
@@ -27,6 +28,7 @@ import json
 import os
 import re
 import sys
+import time
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -39,7 +41,7 @@ WATCHLIST = os.path.join(ROOT, "_data", "watchlist.csv")
 MOVIE_FIELDS = [
     "objectid", "title", "creator", "date", "location", "rating", "stars",
     "watched", "rated_on", "review", "subject", "format", "filename",
-    "mubi_url", "mubi_id", "letterboxd_url", "tmdb_id", "source",
+    "mubi_url", "mubi_id", "letterboxd_url", "tmdb_id", "source", "runtime",
 ]
 MUBI_STILL = "https://images.mubicdn.net/images/film/{}/image-w1280.jpg?size=800x"
 
@@ -523,6 +525,25 @@ def cmd_import_letterboxd(args):
               "Run `enrich` with a TMDB API key to fill them in.")
 
 
+def _minutes(value):
+    """A running time as whole minutes ("97", "1h 37m", "1:37" or "97 min"); "" if none. Exits on nonsense."""
+    v = str(value or "").strip().lower()
+    if not v:
+        return ""
+    if v == "-":
+        return "-"                                 # known to have no single running time
+    if m := re.fullmatch(r"(\d+)\s*(?:m|min|mins|minutes)?", v):
+        mins = int(m.group(1))
+    elif m := (re.fullmatch(r"(\d+)\s*h(?:ours?|rs?)?\s*(?:(\d+)\s*(?:m|min|mins|minutes)?)?", v)
+               or re.fullmatch(r"(\d+):(\d{1,2})", v)):
+        mins = int(m.group(1)) * 60 + int(m.group(2) or 0)
+    else:
+        sys.exit(f"Running time “{value}” is not a number of minutes.")
+    if not 0 < mins <= 1500:
+        sys.exit(f"Running time “{value}” is out of range (1 to 1500 minutes).")
+    return str(mins)
+
+
 def store_has(store, rec):
     return find(store.movies, rec["title"], rec.get("date")) is not None
 
@@ -536,7 +557,7 @@ def cmd_want(args):
     store.watchlist.append({"title": args.title, "year": args.year or "", "director": args.director or "",
                             "added": dt.date.today().isoformat(), "note": args.note or "",
                             "letterboxd_url": args.url or "", "mubi_url": "", "tmdb_id": "",
-                            "image": args.image or ""})
+                            "runtime": _minutes(args.runtime), "image": args.image or ""})
     store.save()
     print(f"Added “{args.title}” to the watchlist ({len(store.watchlist)} films).")
 
@@ -562,6 +583,10 @@ def cmd_watched(args):
            "source": "movielog"}
     status = store.upsert_movie(rec, prefer_title=True)
     row = find(store.movies, args.title, year)
+    if row is not None:
+        runtime = _minutes(args.runtime) or (wl["runtime"] if wl else "")
+        if runtime:
+            row["runtime"] = runtime
     if args.image and row is not None:             # a photo you chose wins over any other picture
         row["filename"], row["format"] = args.image, "image/jpeg"
     elif wl and wl.get("image"):                   # keep the still found for the watchlist
@@ -594,7 +619,7 @@ def cmd_set_image(args):
 # edit flag -> column, per file. An empty value ("") clears the field.
 EDIT_LOG = {"set_title": "title", "set_year": "date", "director": "creator", "country": "location",
             "rating": "rating", "watched": "watched", "review": "review", "tags": "subject",
-            "url": "letterboxd_url", "image": "filename"}
+            "url": "letterboxd_url", "image": "filename", "runtime": "runtime"}
 EDIT_WATCH = {"set_title": "title", "set_year": "year", "director": "director", "country": "country",
               "runtime": "runtime", "note": "note", "url": "letterboxd_url", "image": "image"}
 
@@ -629,6 +654,8 @@ def cmd_edit(args):
             sys.exit("--rating must be 0.5 to 5 in half steps.")
         if not row["rated_on"]:
             row["rated_on"] = dt.date.today().isoformat()
+    if given.get("runtime"):
+        given["runtime"] = _minutes(given["runtime"])
     if given.get("watched") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", given["watched"]):
         sys.exit("--watched must be YYYY-MM-DD.")
     for k, v in given.items():
@@ -889,6 +916,135 @@ def cmd_enrich(args):
             print(f"  {t}")
 
 
+# ---------- running times ----------
+# Wikidata needs no key. Its films carry TMDB (P4947), MUBI (P7299) and Letterboxd (P6127) ids,
+# and a duration (P2047) that the query service also gives normalised to seconds.
+WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
+WIKIDATA_IDS = {"tmdb": "P4947", "mubi": "P7299", "letterboxd": "P6127"}
+UA = "movielog-runtimes/1.0 (https://github.com/mrlessegers/movielog)"
+
+
+def _http_json(url, data=None, headers=None, timeout=60):
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.load(resp)
+
+
+def _wikidata_runtimes(kind, ids):
+    """{id: minutes} for ids of one kind ("tmdb", "mubi", "letterboxd"), from Wikidata."""
+    found, ids = {}, sorted(set(ids))
+    for i in range(0, len(ids), 200):
+        values = " ".join(json.dumps(x) for x in ids[i:i + 200])
+        query = f"""SELECT ?id ?secs ?rank WHERE {{
+  VALUES ?id {{ {values} }}
+  ?item wdt:{WIKIDATA_IDS[kind]} ?id; p:P2047 ?st.
+  ?st psn:P2047/wikibase:quantityAmount ?secs; wikibase:rank ?rank.
+  FILTER(?rank != wikibase:DeprecatedRank)
+}}"""
+        try:
+            res = _http_json(WIKIDATA_SPARQL, urllib.parse.urlencode({"query": query}).encode(),
+                             {"Accept": "application/sparql-results+json",
+                              "Content-Type": "application/x-www-form-urlencoded"})
+        except Exception as e:
+            print(f"  Wikidata {kind} batch {i // 200 + 1} failed: {type(e).__name__} {e}")
+            continue
+        per_id = {}
+        for b in res["results"]["bindings"]:
+            mins = round(float(b["secs"]["value"]) / 60)
+            preferred = b["rank"]["value"].endswith("PreferredRank")
+            if 0 < mins <= 1500:
+                per_id.setdefault(b["id"]["value"], []).append((not preferred, mins))
+        for k, vals in per_id.items():
+            best = [m for p, m in vals if p == min(v[0] for v in vals)]
+            found[k] = max(set(best), key=best.count)     # the most often stated value
+        time.sleep(1)
+    return found
+
+
+def _tmdb_runtime(key, ref):
+    d = _tmdb_details(key, ref)
+    return d.get("runtime") or None
+
+
+def _mubi_runtime(mubi_id):
+    """Running time from MUBI's public film API (the one its website uses)."""
+    d = _http_json(f"https://api.mubi.com/v4/films/{mubi_id}",
+                   headers={"Client": "web", "Client-Country": "US", "Accept": "application/json"}, timeout=20)
+    return d.get("duration") or None
+
+
+def _lb_slug(url):
+    m = re.search(r"letterboxd\.com/film/([^/]+)", url or "")
+    return m.group(1) if m else ""
+
+
+def cmd_runtimes(args):
+    """Fill missing running times in the log and the watchlist. Only exact id matches are used, never a
+    title search, so a film without a match keeps an empty running time instead of a guess."""
+    store = Store()
+    log = [m for m in store.movies if not m["runtime"]]
+    wl = [w for w in store.watchlist if not w["runtime"]]
+    if args.title:
+        log = [m for m in log if m is find(store.movies, args.title, args.year)]
+        wl = [w for w in wl if w is find(store.watchlist, args.title, args.year, year_key="year")]
+    todo = [(m, m["tmdb_id"], m["mubi_id"], _lb_slug(m["letterboxd_url"])) for m in log] + \
+           [(w, w["tmdb_id"] if not w["tmdb_id"].startswith("tv:") else "", "", _lb_slug(w["letterboxd_url"])) for w in wl]
+    print(f"Films without a running time: {len(log)} in the log, {len(wl)} on the watchlist.")
+    how = {}
+
+    def fill(row, mins, source):
+        if mins and not row["runtime"]:
+            row["runtime"] = str(int(mins))
+            how[source] = how.get(source, 0) + 1
+            if args.verbose:
+                print(f"  {row['title']}: {row['runtime']} min ({source})")
+
+    for kind, pos in (("tmdb", 1), ("mubi", 2), ("letterboxd", 3)):
+        left = [t for t in todo if not t[0]["runtime"] and t[pos]]
+        if not left:
+            continue
+        got = _wikidata_runtimes(kind, [t[pos] for t in left])
+        print(f"  Wikidata by {kind} id: {len(got)} of {len(left)} found")
+        for t in left:
+            fill(t[0], got.get(t[pos]), "Wikidata")
+
+    key = os.environ.get("TMDB_API_KEY")
+    if key:
+        for row, tmdb_id, _, _ in todo:
+            if not row["runtime"] and tmdb_id:
+                try:
+                    fill(row, _tmdb_runtime(key, tmdb_id), "TMDB")
+                except Exception as e:
+                    print(f"  TMDB error for {row['title']}: {type(e).__name__}")
+    else:
+        print("  TMDB skipped (no TMDB_API_KEY)")
+
+    if not args.no_mubi:
+        errors = 0
+        for row, _, mubi_id, _ in todo:
+            if row["runtime"] or not mubi_id or errors >= 20:
+                continue
+            try:
+                fill(row, _mubi_runtime(mubi_id), "MUBI")
+            except Exception as e:
+                errors += 1
+                print(f"  MUBI error for {row['title']}: {type(e).__name__} {e}")
+            time.sleep(0.25)
+        if errors >= 20:
+            print("  MUBI lookups stopped after 20 errors")
+
+    store.save()
+    missing = [t[0] for t in todo if not t[0]["runtime"]]
+    print(f"Filled {sum(how.values())} running times ("
+          + (", ".join(f"{n} from {s}" for s, n in how.items()) or "none") + f"). Still missing: {len(missing)}.")
+    lines = [f"{r['title']} ({r.get('date') or r.get('year') or '?'})" + ("" if r in log else " [watchlist]") for r in missing]
+    for line in lines:
+        print(f"  missing: {line}")
+    if args.report:
+        with open(args.report, "w", encoding="utf-8") as f:
+            f.write(f"Filled: {json.dumps(how)}\nMissing ({len(lines)}):\n" + "".join(l + "\n" for l in lines))
+
+
 def cmd_export_letterboxd(args):
     """Write a CSV in Letterboxd's import format (to bring MUBI history into Letterboxd)."""
     store = Store()
@@ -1034,6 +1190,7 @@ def main():
     s.add_argument("--note")
     s.add_argument("--url")
     s.add_argument("--image", help="URL of a still or poster")
+    s.add_argument("--runtime", help="running time in minutes")
     s.set_defaults(func=cmd_want)
 
     s = sub.add_parser("unwant", help="remove a film from the watchlist")
@@ -1052,6 +1209,7 @@ def main():
     s.add_argument("--tags", help="semicolon separated")
     s.add_argument("--url")
     s.add_argument("--image", help="URL of a still or poster (replaces any other picture)")
+    s.add_argument("--runtime", help="running time in minutes")
     s.set_defaults(func=cmd_watched)
 
     s = sub.add_parser("edit", help="change a film's details (log by default, --watchlist for the list)")
@@ -1081,6 +1239,14 @@ def main():
     s.add_argument("--all", action="store_true", help="look up every film, not just incomplete ones")
     s.add_argument("--limit", type=int)
     s.set_defaults(func=cmd_enrich)
+
+    s = sub.add_parser("runtimes", help="fill missing running times (Wikidata, TMDB with TMDB_API_KEY, MUBI)")
+    s.add_argument("--title", help="only this film (with --year to tell films apart)")
+    s.add_argument("--year")
+    s.add_argument("--no-mubi", action="store_true", help="skip the MUBI lookup")
+    s.add_argument("--report", help="also write the films still missing a running time to this file")
+    s.add_argument("-v", "--verbose", action="store_true")
+    s.set_defaults(func=cmd_runtimes)
 
     s = sub.add_parser("export-letterboxd", help="write a Letterboxd import CSV")
     s.add_argument("out")

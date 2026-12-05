@@ -16,8 +16,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLAGS = {
-    "watched": ["year", "rating", "date", "director", "country", "tags", "review", "url", "image"],
-    "want": ["year", "director", "note", "url", "image"],
+    "watched": ["year", "rating", "date", "director", "country", "tags", "review", "url", "image", "runtime"],
+    "want": ["year", "director", "note", "url", "image", "runtime"],
     "set-image": ["year"],
     "edit": ["year", "id"],
 }
@@ -105,6 +105,18 @@ def main():
     text = (res.stdout + res.stderr).strip()
     if res.returncode != 0:
         fail(text or f"movielog.py exited with {res.returncode}.")
+    if action in ("watched", "want") and not d.get("runtime"):
+        # no running time given: try to look it up (only fills a blank, and a failed lookup is not an error)
+        look = [sys.executable, os.path.join(HERE, "movielog.py"), "runtimes", "--title", title]
+        if d.get("year"):
+            look += ["--year", str(d["year"]).strip()]
+        try:
+            got = subprocess.run(look, capture_output=True, text=True, timeout=120)
+            filled = re.search(r"Filled (\d+) running time", got.stdout)
+            if filled and filled.group(1) != "0":
+                text += " Looked up its running time."
+        except subprocess.TimeoutExpired:
+            pass
     out(text)
 
 

@@ -12,10 +12,12 @@ layout: default
 {%- assign directors = films | map: 'creator' | compact | join: ';' | split: ';' -%}
 {%- capture director_list -%}{% for d in directors %}{{ d | strip }}{% unless forloop.last %};{% endunless %}{% endfor %}{%- endcapture -%}
 {%- assign directors = director_list | split: ';' | uniq -%}
+{%- assign total_minutes = 0 -%}{%- for f in films -%}{%- assign total_minutes = total_minutes | plus: f.runtime -%}{%- endfor -%}
+{%- assign total_hours = total_minutes | divided_by: 60 -%}
 
 <section class="home-banner" style="background-image: url('{{ site.data.theme.featured-image }}');">
   <div class="container py-5">
-    <p class="eyebrow mb-0">Personal film log &middot; {% include num.html n=films.size %} films watched</p>
+    <p class="eyebrow mb-0">Personal film log &middot; {% include num.html n=films.size %} films watched{% if total_hours > 0 %} &middot; {% include num.html n=total_hours %} hours{% endif %}</p>
     <h1 class="home-title-heading">{{ site.title }}</h1>
     <p class="home-tagline">{{ site.tagline }}</p>
     <a class="btn btn-light" href="{{ '/browse.html' | relative_url }}">Browse the log &rarr;</a>
