@@ -93,7 +93,7 @@ layout: default
   var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   var UNITS = { watched: [['year','By year'],['month','By month']], release: [['decade','By decade'],['year','By year']] };
 
-  var films = [];
+  var films = [], viewings = [];
   var state = { by: 'watched', unit: 'year', src: { m: true, l: true, b: true }, min: 0, q: '', sort: 'date', desc: true };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -175,8 +175,8 @@ layout: default
 
   // ---- rendering ----
   function card(f) {
-    var sub = [state.by === 'watched' ? f.y : (f.w ? 'seen ' + f.w.slice(0, 4) : ''), f.d].filter(Boolean).join(' · ');
-    var tip = f.t + (f.y ? ' (' + f.y + ')' : '') + (f.w ? ' — watched ' + f.w : '') + ' — ' + SRC_NAME[f.s];
+    var sub = [state.by === 'watched' ? f.y : (f.w ? 'seen ' + f.w.slice(0, 4) : ''), f.d, f.rw ? 'rewatch' : ''].filter(Boolean).join(' · ');
+    var tip = f.t + (f.y ? ' (' + f.y + ')' : '') + (f.w ? ' — ' + (f.rw ? 'rewatched ' : 'watched ') + f.w : '') + ' — ' + SRC_NAME[f.s];
     var img = f.p
       ? '<img loading="lazy" decoding="async" alt="" src="' + esc(f.p.replace('size=800x', 'size=400x')) + '">'
       : '<div class="tl-noimg" aria-hidden="true">' + esc(f.y || '') + '</div>';
@@ -198,16 +198,17 @@ layout: default
     document.querySelectorAll('[data-src-count]').forEach(function (el) { el.textContent = '(' + srcCounts[el.dataset.srcCount].toLocaleString() + ')'; });
 
     var groups = {};
-    films.forEach(function (f) { if (matches(f)) { var k = key(f); (groups[k] = groups[k] || []).push(f); } });
+    (state.by === 'watched' ? viewings : films).forEach(function (f) { if (matches(f)) { var k = key(f); (groups[k] = groups[k] || []).push(f); } });
     var keys = Object.keys(groups).sort(function (a, b) {
       if (!a) return 1; if (!b) return -1;              // undated films always last
       var d = a < b ? -1 : 1; return state.desc ? -d : d;
     });
     var total = keys.reduce(function (n, k) { return n + groups[k].length; }, 0);
+    var rewatches = keys.reduce(function (n, k) { return n + groups[k].filter(function (f) { return f.rw; }).length; }, 0);
     var max = keys.reduce(function (n, k) { return Math.max(n, groups[k].length); }, 0);
 
     $('tl-summary').textContent = total
-      ? total.toLocaleString() + ' films in ' + keys.length + ' ' + (state.unit === 'month' ? 'months' : state.unit === 'decade' ? 'decades' : 'years') +
+      ? total.toLocaleString() + (state.by === 'watched' && rewatches ? ' viewings (' + rewatches.toLocaleString() + ' of them rewatches) in ' : ' films in ') + keys.length + ' ' + (state.unit === 'month' ? 'months' : state.unit === 'decade' ? 'decades' : 'years') +
         ', arranged by ' + (state.by === 'watched' ? 'the date I watched them' : 'release date') + '.'
       : 'No films match these filters.';
 
@@ -257,7 +258,16 @@ layout: default
   var jump = location.hash.slice(1);
   readUrl();
   fetch(DATA_URL).then(function (r) { return r.json(); }).then(function (d) {
-    films = d; render();
+    films = d;
+    // by date watched, a rewatched film appears once per viewing; every viewing after the first is a rewatch
+    viewings = [];
+    films.forEach(function (f) {
+      var dates = [f.w].concat(String(f.e || '').split(';').map(function (x) { return x.trim(); })).filter(Boolean);
+      if (dates.length < 2) { viewings.push(f); return; }
+      var first = dates.slice().sort()[0];
+      dates.forEach(function (w) { viewings.push(Object.assign({}, f, { w: w, rw: w !== first })); });
+    });
+    render();
     var target = jump && document.getElementById(jump);
     if (target) target.scrollIntoView({ block: 'start' });
   })

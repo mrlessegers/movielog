@@ -81,9 +81,13 @@
       var cls = /mubi/i.test(s) ? 'status-m' : /letterboxd/i.test(s) ? 'status-l' : 'status-gold';
       return '<span class="status ' + cls + '">' + esc(s) + '</span>';
     }).join('');
+    var earlier = list(f.earlier);
     var mubiOnly = sources.length === 1 && /mubi/i.test(sources[0]);
     html += section('Viewing',
-      row('Watched', f.watched ? longDate(f.watched) + (mubiOnly ? '<span class="meta-aside">date rated on MUBI</span>' : '') : '') +
+      row(earlier.length ? 'Last watched' : 'Watched', f.watched ? longDate(f.watched) + (mubiOnly ? '<span class="meta-aside">date rated on MUBI</span>' : '') : '') +
+      row('Also watched', earlier.map(function (d) {
+        return '<a href="' + TIMELINE + '#g-' + esc(d.slice(0, 4)) + '">' + longDate(d) + '</a>';
+      }).join('<br>') + (earlier.length ? '<span class="meta-aside">seen ' + (earlier.length + 1) + ' times</span>' : '')) +
       row('Rating', ratingHtml) +
       row('Rated on', f.rated_on && f.rated_on !== f.watched ? longDate(f.rated_on) : '') +
       row('Logged on', logged));

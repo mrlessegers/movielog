@@ -175,7 +175,7 @@ layout: default
     var inLog = hits(LOG), inWant = hits(WANT), msg = '';
     if (EDIT) msg = '';
     else if (mode === 'set-image') msg = $('af-title').value.trim() && !inLog.length && !inWant.length ? 'Not found in the log or the watchlist. Check the title and year.' : '';
-    else if (inLog.length) msg = 'Already in the log' + (inLog[0][1] ? ' (' + inLog[0][1] + ')' : '') + (mode === 'watched' ? '. Adding it again updates that entry.' : '.');
+    else if (inLog.length) msg = 'Already in the log' + (inLog[0][1] ? ' (' + inLog[0][1] + ')' : '') + (mode === 'watched' ? '. Adding it again with a new date logs a rewatch; the earlier date is kept.' : '.');
     else if (inWant.length) msg = mode === 'watched' ? 'On the watchlist. Logging it will take it off the list.' : 'Already on the watchlist.';
     $('af-dup').textContent = msg;
     if (inWant.length && !$('af-year').value && inWant[0][1]) $('af-year').placeholder = inWant[0][1];
