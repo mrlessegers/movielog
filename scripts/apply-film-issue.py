@@ -16,14 +16,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLAGS = {
-    "watched": ["year", "rating", "date", "director", "country", "tags", "review", "url", "image", "runtime"],
+    "watched": ["year", "rating", "date", "director", "country", "tags", "review", "url", "image", "runtime", "logged_on"],
     "want": ["year", "director", "note", "url", "image", "runtime"],
     "set-image": ["year"],
     "edit": ["year", "id"],
 }
 # fields an edit issue may change, in its "set" object (the edit command's flags)
 EDIT_KEYS = {"set_title", "set_year", "director", "country", "rating", "watched", "review", "tags",
-             "url", "image", "note", "runtime"}
+             "url", "image", "note", "runtime", "logged_on"}
 # an image dragged into the issue on GitHub (markdown or <img>), used when the JSON has none
 ATTACHMENT = re.compile(r"""(?:!\[[^\]]*\]\(|<img[^>]*\ssrc=["'])(https://(?:github\.com/user-attachments/assets/|user-images\.githubusercontent\.com/|private-user-images\.githubusercontent\.com/)[^)"'\s]+)""")
 
@@ -95,7 +95,7 @@ def main():
     for key in FLAGS[action]:
         val = d.get(key)
         if val not in (None, ""):
-            argv += [f"--{key}", str(val).strip()]
+            argv += ["--" + key.replace("_", "-"), str(val).strip()]
     if action == "edit":
         if d["list"] == "watchlist":
             argv.append("--watchlist")

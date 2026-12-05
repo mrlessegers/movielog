@@ -9,7 +9,7 @@ layout: default
   .tl-side .form-check { margin-bottom: .15rem; }
   .tl-side .form-label { color: var(--ink-faint); }
   .tl-count { color: var(--ink-faint); font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: .78em; }
-  .src-m { background: var(--src-m); } .src-l { background: var(--src-l); } .src-b { background: var(--src-b); }
+  .src-m { background: var(--src-m); } .src-l { background: var(--src-l); } .src-b { background: var(--src-b); } .src-o { background: var(--gold); }
   .tl-dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .35rem; vertical-align: baseline; }
   .tl-section { scroll-margin-top: 5rem; margin-bottom: 2.5rem; }
   .tl-section > header { display: flex; align-items: baseline; gap: .75rem; border-bottom: 1px solid var(--ink); margin-bottom: 1rem; padding: .4rem 0 .3rem; position: sticky; top: 3.4rem; background: var(--paper); z-index: 2; }
@@ -55,6 +55,8 @@ layout: default
           <label class="form-check-label" for="tl-src-l"><span class="tl-dot src-l"></span>Letterboxd only <span class="tl-count" data-src-count="l"></span></label></div>
         <div class="form-check"><input class="form-check-input" type="checkbox" id="tl-src-b" value="b" checked>
           <label class="form-check-label" for="tl-src-b"><span class="tl-dot src-b"></span>Both <span class="tl-count" data-src-count="b"></span></label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="tl-src-o" value="o" checked>
+          <label class="form-check-label" for="tl-src-o"><span class="tl-dot src-o"></span>Elsewhere <span class="tl-count" data-src-count="o"></span></label></div>
 
         <h2>Filter</h2>
         <label for="tl-min" class="form-label small mb-1">Minimum rating</label>
@@ -89,12 +91,12 @@ layout: default
 (function () {
   var DATA_URL = {{ '/assets/data/timeline-films.json' | relative_url | jsonify }};
   var ITEM_URL = {{ '/item.html?id=' | relative_url | jsonify }};
-  var SRC_NAME = { m: 'MUBI', l: 'Letterboxd', b: 'MUBI + Letterboxd' };
+  var SRC_NAME = { m: 'MUBI', l: 'Letterboxd', b: 'MUBI + Letterboxd', o: 'elsewhere' };
   var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   var UNITS = { watched: [['year','By year'],['month','By month']], release: [['decade','By decade'],['year','By year']] };
 
   var films = [], viewings = [];
-  var state = { by: 'watched', unit: 'year', src: { m: true, l: true, b: true }, min: 0, q: '', sort: 'date', desc: true };
+  var state = { by: 'watched', unit: 'year', src: { m: true, l: true, b: true, o: true }, min: 0, q: '', sort: 'date', desc: true };
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
@@ -107,7 +109,7 @@ layout: default
     if (p.get('by') === 'release') state.by = 'release';
     var units = UNITS[state.by].map(function (u) { return u[0]; });
     state.unit = units.indexOf(p.get('unit')) >= 0 ? p.get('unit') : units[0];
-    if (p.get('src')) { var s = p.get('src'); state.src = { m: s.indexOf('m') >= 0, l: s.indexOf('l') >= 0, b: s.indexOf('b') >= 0 }; }
+    if (p.get('src')) { var s = p.get('src'); state.src = { m: s.indexOf('m') >= 0, l: s.indexOf('l') >= 0, b: s.indexOf('b') >= 0, o: s.indexOf('o') >= 0 }; }
     if (p.get('min')) state.min = parseFloat(p.get('min')) || 0;
     if (p.get('q')) state.q = p.get('q');
     if (['rating','title'].indexOf(p.get('sort')) >= 0) state.sort = p.get('sort');
@@ -117,8 +119,8 @@ layout: default
     var p = new URLSearchParams();
     if (state.by !== 'watched') p.set('by', state.by);
     if (state.unit !== UNITS[state.by][0][0]) p.set('unit', state.unit);
-    var src = ['m','l','b'].filter(function (k) { return state.src[k]; }).join('');
-    if (src !== 'mlb') p.set('src', src || 'none');
+    var src = ['m','l','b','o'].filter(function (k) { return state.src[k]; }).join('');
+    if (src !== 'mlbo') p.set('src', src || 'none');
     if (state.min) p.set('min', state.min);
     if (state.q) p.set('q', state.q);
     if (state.sort !== 'date') p.set('sort', state.sort);
@@ -130,7 +132,7 @@ layout: default
     $('tl-by-' + state.by).checked = true;
     $('tl-unit').innerHTML = UNITS[state.by].map(function (u) { return '<option value="' + u[0] + '">' + u[1] + '</option>'; }).join('');
     $('tl-unit').value = state.unit;
-    ['m','l','b'].forEach(function (k) { $('tl-src-' + k).checked = state.src[k]; });
+    ['m','l','b','o'].forEach(function (k) { $('tl-src-' + k).checked = state.src[k]; });
     $('tl-min').value = String(state.min);
     $('tl-q').value = state.q;
     $('tl-sort').value = state.sort;
@@ -176,12 +178,12 @@ layout: default
   // ---- rendering ----
   function card(f) {
     var sub = [state.by === 'watched' ? f.y : (f.w ? 'seen ' + f.w.slice(0, 4) : ''), f.d, f.rw ? 'rewatch' : ''].filter(Boolean).join(' · ');
-    var tip = f.t + (f.y ? ' (' + f.y + ')' : '') + (f.w ? ' — ' + (f.rw ? 'rewatched ' : 'watched ') + f.w : '') + ' — ' + SRC_NAME[f.s];
+    var tip = f.t + (f.y ? ' (' + f.y + ')' : '') + (f.w ? ' — ' + (f.rw ? 'rewatched ' : 'watched ') + f.w : '') + ' — ' + (f.s === 'o' ? (f.n || 'logged elsewhere') : SRC_NAME[f.s]);
     var img = f.p
       ? '<img loading="lazy" decoding="async" alt="" src="' + esc(f.p.replace('size=800x', 'size=400x')) + '">'
       : '<div class="tl-noimg" aria-hidden="true">' + esc(f.y || '') + '</div>';
     return '<a class="tl-card" href="' + ITEM_URL + encodeURIComponent(f.i) + '" title="' + esc(tip) + '">' +
-      '<div class="tl-img">' + img + '<span class="tl-src src-' + f.s + '">' + (f.s === 'b' ? 'M+L' : f.s === 'm' ? 'MUBI' : 'LB') + '</span></div>' +
+      '<div class="tl-img">' + img + '<span class="tl-src src-' + f.s + '">' + esc(f.s === 'b' ? 'M+L' : f.s === 'm' ? 'MUBI' : f.s === 'l' ? 'LB' : (f.n || '').split(';')[0].trim().length <= 14 ? (f.n || 'Other').split(';')[0].trim() : 'Other') + '</span></div>' +
       '<div class="tl-meta"><div class="tl-title">' + esc(f.t) + '</div>' +
       '<div class="tl-sub">' + esc(sub) + '</div>' +
       (f.r ? '<div class="tl-stars" aria-label="' + f.r + ' stars">' + stars(f.r) + '</div>' : '') +
@@ -193,7 +195,7 @@ layout: default
     syncControls(); writeUrl();
 
     // source counts respect the other filters, so the numbers beside the checkboxes stay meaningful
-    var srcCounts = { m: 0, l: 0, b: 0 };
+    var srcCounts = { m: 0, l: 0, b: 0, o: 0 };
     films.forEach(function (f) { if (matches(f, true)) srcCounts[f.s]++; });
     document.querySelectorAll('[data-src-count]').forEach(function (el) { el.textContent = '(' + srcCounts[el.dataset.srcCount].toLocaleString() + ')'; });
 
@@ -214,9 +216,9 @@ layout: default
 
     // "Jump to": one option per group, with its count and MUBI / Letterboxd split
     $('tl-jump').innerHTML = keys.map(function (k) {
-      var g = groups[k], c = { m: 0, l: 0, b: 0 };
+      var g = groups[k], c = { m: 0, l: 0, b: 0, o: 0 };
       g.forEach(function (f) { c[f.s]++; });
-      var split = ['m','l','b'].filter(function (s) { return c[s] && c[s] < g.length; }).map(function (s) { return c[s] + ' ' + SRC_NAME[s]; }).join(', ');
+      var split = ['m','l','b','o'].filter(function (s) { return c[s] && c[s] < g.length; }).map(function (s) { return c[s] + ' ' + SRC_NAME[s]; }).join(', ');
       return '<option value="g-' + (k || 'none') + '">' + esc(label(k)) + ' \u00b7 ' + g.length + (g.length === 1 ? ' film' : ' films') + (split ? ' (' + esc(split) + ')' : '') + '</option>';
     }).join('');
     $('tl-jump').disabled = !keys.length;
@@ -246,7 +248,7 @@ layout: default
     r.addEventListener('change', function () { state.by = r.value; state.unit = UNITS[state.by][0][0]; render(); });
   });
   $('tl-unit').addEventListener('change', function (e) { state.unit = e.target.value; render(); });
-  ['m','l','b'].forEach(function (k) { $('tl-src-' + k).addEventListener('change', function (e) { state.src[k] = e.target.checked; render(); }); });
+  ['m','l','b','o'].forEach(function (k) { $('tl-src-' + k).addEventListener('change', function (e) { state.src[k] = e.target.checked; render(); }); });
   $('tl-min').addEventListener('change', function (e) { state.min = parseFloat(e.target.value) || 0; render(); });
   var qTimer; $('tl-q').addEventListener('input', function (e) { clearTimeout(qTimer); qTimer = setTimeout(function () { state.q = e.target.value.trim(); render(); }, 200); });
   $('tl-sort').addEventListener('change', function (e) { state.sort = e.target.value; render(); });

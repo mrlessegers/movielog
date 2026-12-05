@@ -19,6 +19,7 @@ python3 scripts/movielog.py want "Sátántangó" --year 1994 --director "Béla T
 # Logging a film that is already in the log with a new --date records a rewatch and keeps the old date.
 python3 scripts/movielog.py watched "Sátántangó" --year 1994 --rating 4.5 --review "..." 
 #   --date YYYY-MM-DD (default today), --tags "cinema; rewatch", --director, --country
+#   --logged-on "MUBI" / "Letterboxd" / "Film log 2016" / anything: where you logged it (default movielog)
 
 # take a film off the watchlist without watching it
 python3 scripts/movielog.py unwant "Sátántangó"

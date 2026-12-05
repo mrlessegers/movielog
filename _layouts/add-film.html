@@ -80,6 +80,11 @@ layout: default
         <label for="af-tags" class="form-label">Tags</label>
         <input id="af-tags" class="form-control" placeholder="cinema; rewatch">
       </div>
+      <div class="col-sm-6" data-only="watched edit-log">
+        <label for="af-logged" class="form-label">Logged on</label>
+        <input id="af-logged" class="form-control" list="af-sources" placeholder="movielog" autocomplete="off" aria-describedby="af-logged-help">
+        <div class="form-text" id="af-logged-help">Where you logged it: MUBI, Letterboxd, or anything else (a blog, a notebook). Separate several with ;. Empty means this site.</div>
+      </div>
       <div class="col-12" data-only="watched edit-log">
         <label for="af-review" class="form-label">Review</label>
         <textarea id="af-review" class="form-control" rows="4"></textarea>
@@ -125,6 +130,9 @@ layout: default
   </details>
 
   <datalist id="af-known"></datalist>
+  {%- assign all_sources = films | map: 'source' | join: ';' | split: ';' -%}
+  {%- capture source_list -%}MUBI;Letterboxd;{% for src in all_sources %}{{ src | strip }};{% endfor %}{%- endcapture -%}
+  <datalist id="af-sources">{% assign uniq = source_list | split: ';' | uniq %}{% for src in uniq %}{% if src != "" %}<option value="{{ src | escape }}">{% endif %}{% endfor %}</datalist>
 </div>
 
 <script>
@@ -209,7 +217,7 @@ layout: default
   function current() {
     var v = function (id) { return $(id).value.trim(); };
     var o = { title: v('af-title'), year: v('af-year'), director: v('af-director'), country: v('af-country'), runtime: v('af-runtime'), url: v('af-url'), image: v('af-image') };
-    if (EDIT.list === 'log') { o.rating = rating == null ? '' : String(rating); o.watched = v('af-date'); o.tags = v('af-tags'); o.review = $('af-review').value.trim(); }
+    if (EDIT.list === 'log') { o.rating = rating == null ? '' : String(rating); o.watched = v('af-date'); o.tags = v('af-tags'); o.review = $('af-review').value.trim(); o.logged_on = v('af-logged'); }
     else { o.note = v('af-note'); }
     return o;
   }
@@ -237,6 +245,7 @@ layout: default
           $('af-date').value = f.watched; $('af-review').value = f.review; $('af-runtime').value = f.runtime || ''; $('af-url').value = f.letterboxd_url;
           $('af-tags').value = f.subject.split(';').map(function (x) { return x.trim(); }).filter(function (x) { return x && !/^\d{4}s$/.test(x); }).join('; ');
           $('af-image').value = /image/.test(f.format) ? f.filename : '';
+          $('af-logged').value = f.source;
           rating = f.rating ? parseFloat(f.rating) : null;
           $('af-stars').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(+x.dataset.r === rating)); });
         } else {
@@ -276,6 +285,7 @@ layout: default
       if (v('af-country')) d.country = v('af-country');
       if (v('af-tags')) d.tags = v('af-tags');
       if (v('af-review')) d.review = v('af-review');
+      if (v('af-logged')) d.logged_on = v('af-logged');
     } else if (v('af-note')) d.note = v('af-note');
     return d;
   }
@@ -287,6 +297,7 @@ layout: default
       if (d.set.set_year && !/^\d{4}$/.test(d.set.set_year)) return 'The year should be four digits.';
       if (d.set.image && !/^https:\/\/\S+$/.test(d.set.image)) return 'The photo link should start with https://.';
       if (d.set.runtime && !/^\d+$/.test(d.set.runtime)) return 'Running time should be a whole number of minutes.';
+      if ('logged_on' in d.set && !d.set.logged_on) return 'Say where the film was logged (for example MUBI, or Film log 2016).';
       return '';
     }
     if (!d.title) return 'Give the film a title.';
@@ -307,7 +318,7 @@ layout: default
       return c;
     }
     var map = d.action === 'watched'
-      ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['runtime', 'runtime'], ['tags', 'tags'], ['review', 'review'], ['url', 'url'], ['image', 'image']]
+      ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['runtime', 'runtime'], ['tags', 'tags'], ['review', 'review'], ['url', 'url'], ['image', 'image'], ['logged_on', 'logged-on']]
       : [['year', 'year'], ['director', 'director'], ['runtime', 'runtime'], ['note', 'note'], ['url', 'url'], ['image', 'image']];
     map.forEach(function (p) { if (d[p[0]] != null && d[p[0]] !== '') c += ' --' + p[1] + ' ' + q(d[p[0]]); });
     return c;
