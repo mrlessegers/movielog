@@ -8,4 +8,5 @@ Directors,/subjects.html,Explore,Everyone behind the camera; bigger names mean m
 Countries,/locations.html,Explore,Where the films were made
 Data,/data.html,Explore,"The whole log as a sortable table, CSV or JSON"
 Watchlist,/watchlist.html,,
+Add,/add-film.html,,
 About,/about.html,,

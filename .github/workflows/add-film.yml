@@ -1,0 +1,65 @@
+# Turns issues filed by /add-film.html into commits to _data/movies.csv or _data/watchlist.csv.
+# Only issues opened by the repository owner whose title starts with "add-film:" are processed.
+name: Add film from issue
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: movielog-data
+  cancel-in-progress: false
+
+jobs:
+  add:
+    if: startsWith(github.event.issue.title, 'add-film:') && github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Apply the issue
+        id: apply
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: python3 scripts/apply-film-issue.py
+
+      - name: Commit and push
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add _data/movies.csv _data/watchlist.csv
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git commit -m "${ISSUE_TITLE#add-film: }" -m "From issue #${NUMBER}"
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep 5
+          done
+          exit 1
+
+      - name: Close the issue
+        env:
+          SUMMARY: ${{ steps.apply.outputs.summary }}
+        run: gh issue close "$NUMBER" --repo "$GITHUB_REPOSITORY" --comment "$SUMMARY The site rebuilds in a minute or two."
+
+      - name: Report failure
+        if: failure()
+        env:
+          SUMMARY: ${{ steps.apply.outputs.summary }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "${SUMMARY:-Something went wrong.} See the run log: $RUN_URL"

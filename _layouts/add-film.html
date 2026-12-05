@@ -1,0 +1,245 @@
+---
+# Add a film to the log or the watchlist.
+# The site is static, so the form files a GitHub issue that the add-film workflow processes.
+layout: default
+---
+{%- assign films = site.data[site.metadata] | where_exp: 'f','f.objectid' -%}
+{%- assign gh_owner = site.url | remove: 'https://' | remove: 'http://' | split: '.' | first -%}
+{%- assign gh_repo = site.baseurl | remove: '/' -%}
+<style>
+  .af-wrap { max-width: 46rem; }
+  .af-mode { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 999px; overflow: hidden; margin-bottom: 1.5rem; }
+  .af-mode button { all: unset; cursor: pointer; font-family: var(--font-mono); font-size: .8rem; letter-spacing: .04em; padding: .5rem 1.1rem; color: var(--ink-soft); }
+  .af-mode button + button { border-left: 1px solid var(--rule-strong); }
+  .af-mode button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .af-mode button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .af-form { background: var(--card); border: 1px solid var(--rule); border-top: 3px solid var(--accent); border-radius: var(--radius); padding: 1.5rem; }
+  .af-form label { font-family: var(--font-mono); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: .3rem; }
+  .af-stars { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .af-stars button { font-family: var(--font-mono); font-size: .78rem; padding: .35rem .6rem; border: 1px solid var(--rule-strong); border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer; }
+  .af-stars button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .af-warn { font-size: .92rem; color: var(--accent); margin-top: .4rem; }
+  .af-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: 1.5rem; }
+  .af-status { margin-top: 1rem; font-size: .95rem; }
+  .af-cmd { margin-top: .6rem; font-size: .8rem; white-space: pre-wrap; word-break: break-word; color: var(--ink-soft); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem .8rem; }
+  .af-help { margin-top: 2.5rem; font-size: .95rem; color: var(--ink-soft); }
+  .af-help summary { cursor: pointer; font-family: var(--font-mono); font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); }
+  [data-only].d-none { display: none !important; }
+</style>
+
+<div class="container py-4 af-wrap">
+  <p class="eyebrow mb-1">Add</p>
+  <h1 class="mb-2">Add a film</h1>
+  <p class="lede">Log a film you've watched, or put one on the watchlist.</p>
+
+  <div class="af-mode" role="group" aria-label="Where to add it">
+    <button type="button" data-mode="watched" aria-pressed="true">Watched → log</button>
+    <button type="button" data-mode="want" aria-pressed="false">Want → watchlist</button>
+  </div>
+
+  <form class="af-form" id="af-form" novalidate>
+    <div class="row g-3">
+      <div class="col-sm-8">
+        <label for="af-title" class="form-label">Title</label>
+        <input id="af-title" class="form-control" required autocomplete="off" list="af-known">
+        <div class="af-warn" id="af-dup" aria-live="polite"></div>
+      </div>
+      <div class="col-sm-4">
+        <label for="af-year" class="form-label">Year</label>
+        <input id="af-year" class="form-control" inputmode="numeric" pattern="\d{4}" maxlength="4" placeholder="1994">
+      </div>
+      <div class="col-sm-6">
+        <label for="af-director" class="form-label">Director</label>
+        <input id="af-director" class="form-control" placeholder="Separate several with ;">
+      </div>
+      <div class="col-sm-6" data-only="watched">
+        <label for="af-country" class="form-label">Country</label>
+        <input id="af-country" class="form-control">
+      </div>
+
+      <div class="col-12" data-only="watched">
+        <span class="form-label d-block" style="font-family:var(--font-mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)">Rating</span>
+        <div class="af-stars" id="af-stars" role="group" aria-label="Rating"></div>
+      </div>
+      <div class="col-sm-6" data-only="watched">
+        <label for="af-date" class="form-label">Date watched</label>
+        <input id="af-date" type="date" class="form-control">
+      </div>
+      <div class="col-sm-6" data-only="watched">
+        <label for="af-tags" class="form-label">Tags</label>
+        <input id="af-tags" class="form-control" placeholder="cinema; rewatch">
+      </div>
+      <div class="col-12" data-only="watched">
+        <label for="af-review" class="form-label">Review</label>
+        <textarea id="af-review" class="form-control" rows="4"></textarea>
+      </div>
+
+      <div class="col-12 d-none" data-only="want">
+        <label for="af-note" class="form-label">Note</label>
+        <input id="af-note" class="form-control" placeholder="Why it's on the list">
+      </div>
+      <div class="col-12">
+        <label for="af-url" class="form-label">Letterboxd link (optional)</label>
+        <input id="af-url" type="url" class="form-control" placeholder="https://letterboxd.com/film/…">
+      </div>
+    </div>
+
+    <div class="af-actions">
+      <button type="submit" class="btn btn-primary" id="af-submit">Add to log</button>
+      <button type="button" class="btn btn-outline-secondary" id="af-copy">Copy command instead</button>
+    </div>
+    <div class="af-status" id="af-status" aria-live="polite"></div>
+  </form>
+
+  <details class="af-help" id="af-settings">
+    <summary>How this works · one-click setup</summary>
+    <p class="mt-3">This site is static, so <strong>Add</strong> files a GitHub issue in <a href="https://github.com/{{ gh_owner }}/{{ gh_repo }}/issues">{{ gh_owner }}/{{ gh_repo }}</a>. A GitHub Action reads the issue and runs <code>scripts/movielog.py</code>. It then commits the change and closes the issue, and the site rebuilds about a minute later. The Action only accepts issues opened by the repository owner.</p>
+    <p>Without a token, <strong>Add</strong> opens a pre-filled GitHub issue in a new tab. Press <em>Create</em> there to submit it. To add with one click, paste a fine-grained personal access token below. Limit it to this repository, with <em>Issues: read and write</em> as its only permission. The token is kept only in this browser (localStorage) and is sent only to api.github.com.</p>
+    <div class="input-group">
+      <input id="af-token" type="password" class="form-control" placeholder="github_pat_…" autocomplete="off" aria-label="GitHub token">
+      <button class="btn btn-outline-secondary" type="button" id="af-token-save">Save</button>
+      <button class="btn btn-outline-secondary" type="button" id="af-token-clear">Forget</button>
+    </div>
+    <div class="mt-2" id="af-token-state"></div>
+  </details>
+
+  <datalist id="af-known"></datalist>
+</div>
+
+<script>
+(function () {
+  var OWNER = {{ gh_owner | jsonify }}, REPO = {{ gh_repo | jsonify }}, TOKEN_KEY = 'movielog-gh-token';
+  var LOG = [{% for f in films %}[{{ f.title | jsonify }},{{ f.date | default: "" | jsonify }}]{% unless forloop.last %},{% endunless %}{% endfor %}];
+  var WANT = [{% for f in site.data.watchlist %}[{{ f.title | jsonify }},{{ f.year | default: "" | jsonify }}]{% unless forloop.last %},{% endunless %}{% endfor %}];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var fold = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
+  var mode = 'watched', rating = null;
+  $('af-date').value = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+
+  // rating buttons: ½ to ★★★★★
+  var starsHtml = '';
+  for (var r = 0.5; r <= 5; r += 0.5) starsHtml += '<button type="button" data-r="' + r + '" aria-pressed="false" title="' + r + '">' + '★'.repeat(Math.floor(r)) + (r % 1 ? '½' : '') + '</button>';
+  $('af-stars').innerHTML = starsHtml;
+  $('af-stars').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-r]'); if (!b) return;
+    rating = rating === +b.dataset.r ? null : +b.dataset.r;
+    $('af-stars').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(+x.dataset.r === rating)); });
+  });
+
+  function setMode(m) {
+    mode = m;
+    document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === m)); });
+    document.querySelectorAll('[data-only]').forEach(function (el) { el.classList.toggle('d-none', el.dataset.only !== m); });
+    $('af-submit').textContent = m === 'watched' ? 'Add to log' : 'Add to watchlist';
+    checkDup();
+  }
+  document.querySelectorAll('[data-mode]').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
+
+  // suggest watchlist titles (logging one of them moves it off the list) and warn about duplicates
+  $('af-known').innerHTML = WANT.map(function (f) { return '<option value="' + String(f[0]).replace(/"/g, '&quot;') + '">' + (f[1] || '') + '</option>'; }).join('');
+  function hits(list) {
+    var t = fold($('af-title').value), y = $('af-year').value.trim();
+    if (!t) return [];
+    return list.filter(function (f) { return fold(f[0]) === t && (!y || !f[1] || String(f[1]) === y); });
+  }
+  function checkDup() {
+    var inLog = hits(LOG), inWant = hits(WANT), msg = '';
+    if (inLog.length) msg = 'Already in the log' + (inLog[0][1] ? ' (' + inLog[0][1] + ')' : '') + (mode === 'watched' ? '. Adding it again updates that entry.' : '.');
+    else if (inWant.length) msg = mode === 'watched' ? 'On the watchlist. Logging it will take it off the list.' : 'Already on the watchlist.';
+    $('af-dup').textContent = msg;
+    if (inWant.length && !$('af-year').value && inWant[0][1]) $('af-year').placeholder = inWant[0][1];
+  }
+  $('af-title').addEventListener('input', checkDup);
+  $('af-year').addEventListener('input', checkDup);
+  $('af-title').addEventListener('change', function () {   // picked from the watchlist suggestions: fill the year
+    var w = hits(WANT); if (w.length && !$('af-year').value && w[0][1]) { $('af-year').value = w[0][1]; checkDup(); }
+  });
+
+  function collect() {
+    var v = function (id) { return $(id).value.trim(); };
+    var d = { action: mode, title: v('af-title') };
+    if (v('af-year')) d.year = v('af-year');
+    if (v('af-director')) d.director = v('af-director');
+    if (v('af-url')) d.url = v('af-url');
+    if (mode === 'watched') {
+      if (rating != null) d.rating = rating;
+      d.date = v('af-date') || $('af-date').defaultValue;
+      if (v('af-country')) d.country = v('af-country');
+      if (v('af-tags')) d.tags = v('af-tags');
+      if (v('af-review')) d.review = v('af-review');
+    } else if (v('af-note')) d.note = v('af-note');
+    return d;
+  }
+  function validate(d) {
+    if (!d.title) return 'Give the film a title.';
+    if (d.year && !/^\d{4}$/.test(d.year)) return 'The year should be four digits.';
+    if (mode === 'want' && hits(WANT).length) return 'That film is already on the watchlist.';
+    return '';
+  }
+  function q(s) { return '"' + String(s).replace(/(["\\$`])/g, '\\$1') + '"'; }
+  function command(d) {
+    var c = 'python3 scripts/movielog.py ' + d.action + ' ' + q(d.title);
+    var map = d.action === 'watched'
+      ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['tags', 'tags'], ['review', 'review'], ['url', 'url']]
+      : [['year', 'year'], ['director', 'director'], ['note', 'note'], ['url', 'url']];
+    map.forEach(function (p) { if (d[p[0]] != null && d[p[0]] !== '') c += ' --' + p[1] + ' ' + q(d[p[0]]); });
+    return c;
+  }
+  function issue(d) {
+    var title = 'add-film: ' + (d.action === 'watched' ? 'watched' : 'want') + ' ' + d.title + (d.year ? ' (' + d.year + ')' : '');
+    var body = (d.action === 'watched' ? 'Log as watched' : 'Add to the watchlist') + ' — filed from ' + location.href.split('#')[0] +
+      '\n\nThe add-film workflow reads the JSON below; edit it before creating the issue if needed.\n\n```json\n' + JSON.stringify(d, null, 2) + '\n```\n';
+    return { title: title, body: body };
+  }
+  function status(html) { $('af-status').innerHTML = html; }
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+
+  $('af-copy').addEventListener('click', function () {
+    var d = collect(), err = validate(d); if (err) return status(esc(err));
+    var c = command(d);
+    (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(function () {
+      status('Copied. Run it in the repo folder, then commit.<pre class="af-cmd">' + esc(c) + '</pre>');
+    }, function () { status('<pre class="af-cmd">' + esc(c) + '</pre>'); });
+  });
+
+  $('af-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var d = collect(), err = validate(d); if (err) return status(esc(err));
+    var is = issue(d), token = localStorage.getItem(TOKEN_KEY);
+    if (!token) {
+      window.open('https://github.com/' + OWNER + '/' + REPO + '/issues/new?title=' + encodeURIComponent(is.title) + '&body=' + encodeURIComponent(is.body), '_blank', 'noopener');
+      return status('Opened a pre-filled issue on GitHub. Press <strong>Create</strong> there. The film shows up on the site a minute or two later.');
+    }
+    $('af-submit').disabled = true; status('Sending…');
+    fetch('https://api.github.com/repos/' + OWNER + '/' + REPO + '/issues', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      body: JSON.stringify(is)
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) throw new Error(res.status + ' ' + (res.j && res.j.message || ''));
+        status('Sent as <a href="' + esc(res.j.html_url) + '" target="_blank" rel="noopener">issue #' + res.j.number + '</a>. “' + esc(d.title) + '” will be on the site in a minute or two.');
+        $('af-form').reset(); rating = null; setMode(mode);
+        $('af-stars').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+        $('af-date').value = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+        $('af-dup').textContent = '';
+      })
+      .catch(function (err) { status('GitHub refused: ' + esc(err.message) + '. Check the token in the setup section below, or use <em>Copy command instead</em>.'); })
+      .then(function () { $('af-submit').disabled = false; });
+  });
+
+  // token settings
+  function paintToken() { $('af-token-state').textContent = localStorage.getItem(TOKEN_KEY) ? 'A token is saved in this browser: Add files the issue directly.' : 'No token saved: Add opens GitHub in a new tab.'; }
+  $('af-token-save').addEventListener('click', function () { var t = $('af-token').value.trim(); if (t) localStorage.setItem(TOKEN_KEY, t); $('af-token').value = ''; paintToken(); });
+  $('af-token-clear').addEventListener('click', function () { localStorage.removeItem(TOKEN_KEY); paintToken(); });
+  paintToken();
+
+  // ?title=…&year=…&mode=want prefill (e.g. from a bookmarklet)
+  var p = new URLSearchParams(location.search);
+  if (p.get('mode') === 'want') setMode('want');
+  if (p.get('title')) $('af-title').value = p.get('title');
+  if (p.get('year')) $('af-year').value = p.get('year');
+  checkDup();
+})();
+</script>

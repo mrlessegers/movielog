@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Apply an add-film issue (filed by /add-film.html) to the data files.
+
+Reads the issue body from the ISSUE_BODY environment variable, takes the ```json block in it,
+and runs scripts/movielog.py watched|want with those values. The arguments are passed as a list
+(no shell), so nothing in the issue is ever executed.
+
+Writes a one-line summary to $GITHUB_OUTPUT as `summary=…` when run in GitHub Actions.
+Exit code is non-zero when the issue can't be applied; the message says why.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FLAGS = {
+    "watched": ["year", "rating", "date", "director", "country", "tags", "review", "url"],
+    "want": ["year", "director", "note", "url"],
+}
+
+
+def fail(msg):
+    out(f"Couldn't add the film: {msg}")
+    sys.exit(msg)
+
+
+def out(summary):
+    print(summary)
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("summary<<__END__\n" + summary + "\n__END__\n")
+
+
+def main():
+    body = os.environ.get("ISSUE_BODY", "")
+    m = re.search(r"```json\s*(\{.*?\})\s*```", body, re.S)
+    if not m:
+        fail("no ```json block in the issue body.")
+    try:
+        d = json.loads(m.group(1))
+    except json.JSONDecodeError as e:
+        fail(f"the JSON block doesn't parse ({e}).")
+    action = d.get("action")
+    if action not in FLAGS:
+        fail('"action" must be "watched" or "want".')
+    title = str(d.get("title") or "").strip()
+    if not title:
+        fail('"title" is missing.')
+    if d.get("year") and not re.fullmatch(r"\d{4}", str(d["year"])):
+        fail('"year" must be four digits.')
+    if d.get("date") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d["date"])):
+        fail('"date" must be YYYY-MM-DD.')
+    if d.get("rating") not in (None, ""):
+        try:
+            r = float(d["rating"])
+        except (TypeError, ValueError):
+            fail('"rating" must be a number.')
+        if not (0.5 <= r <= 5 and (r * 2).is_integer()):
+            fail('"rating" must be 0.5 to 5 in half steps.')
+
+    argv = [sys.executable, os.path.join(HERE, "movielog.py"), action, title]
+    for key in FLAGS[action]:
+        val = d.get(key)
+        if val not in (None, ""):
+            argv += [f"--{key}", str(val).strip()]
+    res = subprocess.run(argv, capture_output=True, text=True)
+    text = (res.stdout + res.stderr).strip()
+    if res.returncode != 0:
+        fail(text or f"movielog.py exited with {res.returncode}.")
+    out(text)
+
+
+if __name__ == "__main__":
+    main()
