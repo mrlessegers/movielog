@@ -32,7 +32,7 @@
             </div>
         </div>
         <div class="footer-bottom">
-            <span>&copy; {{ site.time | date: '%Y' }} {{ site.title }} &middot; {{ films | size }} films logged</span>
+            <span>&copy; {{ site.time | date: '%Y' }} {{ site.title }} &middot; {% include num.html n=films.size %} films logged</span>
             <span>Built with <a href="https://collectionbuilder.github.io/">CollectionBuilder</a> &middot; stills from MUBI &amp; TMDB</span>
         </div>
     </div>

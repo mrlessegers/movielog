@@ -6,8 +6,8 @@ permalink: /data.html
 # a table visualization will be added below the content in this file
 ---
 
-## Collection Metadata
+<p class="eyebrow mb-1">The log as data</p>
 
-The table below provides sorting and basic search of the collection contents. 
-Use the "CSV" or "Excel" button below to download the filtered metadata you see on the page in your preferred format. 
-Alternatively, click the "Download" button at the top right to view the full collection metadata in various export formats. 
+## Every film, in a table
+
+Sort any column, or search to narrow the list. The **CSV** and **Excel** buttons download what you see; **Download data** has the complete log as CSV and JSON.

@@ -14,7 +14,7 @@ layout: default
 
 <section class="home-banner" style="background-image: url('{{ site.data.theme.featured-image }}');">
   <div class="container py-5">
-    <p class="eyebrow mb-0">Personal film log &middot; {{ films | size }} films watched</p>
+    <p class="eyebrow mb-0">Personal film log &middot; {% include num.html n=films.size %} films watched</p>
     <h1 class="home-title-heading">{{ site.title }}</h1>
     <p class="home-tagline">{{ site.tagline }}</p>
     <a class="btn btn-light" href="{{ '/browse.html' | relative_url }}">Browse the log &rarr;</a>
@@ -33,9 +33,9 @@ layout: default
     </div>
     <div class="col-lg-5">
       <dl class="stats">
-        <div class="stat"><dt>Films</dt><dd><a href="{{ '/browse.html' | relative_url }}">{{ films | size }}</a></dd></div>
+        <div class="stat"><dt>Films</dt><dd><a href="{{ '/browse.html' | relative_url }}">{% include num.html n=films.size %}</a></dd></div>
         <div class="stat"><dt>Watched</dt><dd><a href="{{ '/timeline.html' | relative_url }}">{{ first_year }}&ndash;{{ last_year }}</a></dd></div>
-        <div class="stat"><dt>Directors</dt><dd><a href="{{ '/subjects.html' | relative_url }}">{{ directors | size }}</a></dd></div>
+        <div class="stat"><dt>Directors</dt><dd><a href="{{ '/subjects.html' | relative_url }}">{% include num.html n=directors.size %}</a></dd></div>
       </dl>
     </div>
   </div>

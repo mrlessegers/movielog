@@ -43,32 +43,36 @@ function lunr_search () {
         }
       })
     });*/
-  resultdiv.innerHTML = "";
-  var newresults = '<tr><td><h4 class="mt-3">' + result.length + ' Result(s) found</h4></td></tr>';
-  for (var item in result) {
-    var ref = result[item].ref;
-    var searchitem =
-      '<tr>'+
-          '<td class="">' +
-            {% assign display = fields | where: 'display','true' %}
-            {% for d in display %}
-            {% if forloop.first %}
-            '<p class="h4"><a href="{{ "/item.html" | relative_url }}?id=' + store[ref].id + '">' + store[ref][{{ fields[0].field | jsonify }}]  + '</a></p>' +
-            '<p class="ms-3">';
-              {% else %}
-              if(store[ref][{{ d.field | jsonify }}]) {
-                searchitem += store[ref][{{ d.field | jsonify }}] + '<br> '; }
-              {% endif %}{% endfor %}
-              searchitem += '</p></td>' +
-      '</tr>';
-    newresults += searchitem;
+  var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  var words = query.toLowerCase().replace(/[*~^+\-:]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 1; });
+  function excerpt(text) {
+    var t = String(text || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    var low = t.toLowerCase(), at = -1;
+    words.forEach(function (w) { var i = low.indexOf(w); if (i >= 0 && (at < 0 || i < at)) at = i; });
+    var start = at > 80 ? at - 80 : 0;
+    var cut = t.slice(start, start + 240);
+    var html = (start ? '…' : '') + esc(cut) + (start + 240 < t.length ? '…' : '');
+    words.forEach(function (w) {
+      html = html.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi'), '<mark>$1</mark>');
+    });
+    return html;
   }
-  resultdiv.innerHTML = newresults;
+  document.querySelector('#lunrCount').innerHTML = '<strong>' + result.length.toLocaleString() + '</strong> ' + (result.length === 1 ? 'film' : 'films') + ' found';
+  var newresults = '';
+  for (var item in result) {
+    var f = store[result[item].ref];
+    var meta = [String(f.creator || '').split(';')[0], f.date, f.location].filter(Boolean).map(esc).join(' · ');
+    newresults += '<li class="search-result"><a class="search-title" href="{{ "/item.html" | relative_url }}?id=' + encodeURIComponent(f.id) + '">' + esc(f.title) + '</a>' +
+      (meta ? '<div class="film-card-by">' + meta + '</div>' : '') +
+      (f.review ? '<p class="search-excerpt">' + excerpt(f.review) + '</p>' : '') + '</li>';
+  }
+  resultdiv.innerHTML = newresults || '<li class="text-muted">Nothing matched. Try fewer words, or add * to a partial word.</li>';
 }
 
 /* init search box and get query string */
 if (window.location.search) {
-  var queryString = decodeURIComponent(window.location.search.substring(1).split("=")[1]);
+  var queryString = new URLSearchParams(window.location.search).get('q') || '';
   document.querySelector('#lunrSearchBox').value = queryString;
   lunr_search();
 }

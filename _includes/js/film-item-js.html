@@ -93,9 +93,11 @@
       row('Rated on', f.rated_on && f.rated_on !== f.watched ? longDate(f.rated_on) : '') +
       row('Logged on', logged));
 
-    var tags = list(f.tags);
+    // decade tags ("1990s") are added automatically for browsing; only show the ones I wrote
+    var tags = list(f.tags).filter(function (t) { return !/^\d{4}s$/.test(t); });
     if (tags.length) {
-      html += section('Tags', row('Tags', tags.map(function (t) { return '<a class="tag" href="' + browse(t) + '">' + esc(t) + '</a>'; }).join('')));
+      html += '<section class="meta-section"><h2 class="meta-section-title">Tags</h2><p class="mb-2">' +
+        tags.map(function (t) { return '<a class="tag" href="' + browse(t) + '">' + esc(t) + '</a>'; }).join('') + '</p></section>';
     }
     if (f.review) {
       html += '<section class="meta-section"><h2 class="meta-section-title">Review</h2><div class="review">' + reviewHtml(f.review) + '</div></section>';

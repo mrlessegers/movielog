@@ -2,7 +2,7 @@
 title: About
 layout: about
 permalink: /about.html
-credits: true
+credits: false
 ---
 
 ## About this log
@@ -15,3 +15,5 @@ A note on dates: MUBI only records when a film was rated, so for MUBI films the 
 Hundreds of films share a few dates in mid-2011 because I logged them in bulk when I joined, long after I first saw them.
 
 The site is built with [CollectionBuilder-GH](https://collectionbuilder.github.io/) and hosted on GitHub Pages.
+
+Stills come from [MUBI](https://mubi.com) and [The Movie Database (TMDB)](https://www.themoviedb.org); copyright in each image stays with its owners. The design is shared with my [book catalogue](https://mendizabal-books.vercel.app/).

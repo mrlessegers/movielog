@@ -314,8 +314,44 @@ main .container > h2:first-child { font-size: 2.2rem; margin-bottom: 1rem; }
 .item-layout > * { min-width: 0; }
 .item-title { overflow-wrap: anywhere; }
 
-/* director / country clouds as pills */
-.btn[class*="tagcloud"] { border-radius: 999px; font-family: var(--font-mono); letter-spacing: .02em; background: var(--card); color: var(--ink); border-color: var(--rule-strong); }
-.btn[class*="tagcloud"]:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
 .bg-light { background-color: var(--card) !important; }
 .item-actions .btn { white-space: normal; }
+
+/* ---------- review fixes ---------- */
+
+/* director / country clouds: pills that keep the size scale (bigger = more films) */
+#cloud .btn, .btn[class*="tagcloud"] { border-radius: 999px; font-family: var(--font-body); letter-spacing: 0; line-height: 1.2; padding: .25em .75em; background: var(--card); color: var(--ink); border: 1px solid var(--rule-strong); }
+#cloud .btn:hover, .btn[class*="tagcloud"]:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.tagcloud1 { font-size: .8rem; }  .btn.tagcloud2 { font-size: .9rem; }  .btn.tagcloud3 { font-size: 1rem; }
+.btn.tagcloud4 { font-size: 1.1rem; } .btn.tagcloud5 { font-size: 1.2rem; } .btn.tagcloud6 { font-size: 1.35rem; }
+.btn.tagcloud7 { font-size: 1.5rem; } .btn.tagcloud8 { font-size: 1.7rem; } .btn.tagcloud9 { font-size: 1.9rem; }
+.btn.tagcloud10 { font-size: 2.1rem; font-family: var(--font-display); }
+.btn.tagcloud8, .btn.tagcloud9 { font-family: var(--font-display); }
+
+/* stars readable on cards */
+.film-card-meta .stars, .tl-stars { font-family: var(--font-body); font-size: .92rem; letter-spacing: .02em; }
+
+/* about page */
+.about-contents { padding-top: 1.5rem; padding-bottom: 1rem; }
+.about-contents > * { max-width: 42rem !important; margin-left: auto !important; margin-right: auto !important; }
+.about-contents > h2 { padding-top: 0 !important; border-top: 0 !important; font-size: clamp(2rem, 4vw, 2.8rem); margin-top: .5rem; margin-bottom: 1.25rem; }
+.about-contents p { font-size: 1.12rem; line-height: 1.7; }
+.about-contents > p:first-of-type { font-family: var(--font-display); font-weight: 400; font-size: 1.4rem; line-height: 1.45; }
+
+/* data table */
+#item-table { --bs-table-striped-bg: rgba(33, 29, 24, .025); font-size: .98rem; }
+#item-table td { vertical-align: baseline; }
+#item-table td:nth-last-child(1), #item-table td:nth-last-child(2) { white-space: nowrap; }
+#item-table td:nth-last-child(2) { color: var(--gold); }
+.dt-buttons .btn, .dt-buttons .btn-secondary { background: transparent; color: var(--ink); border-color: var(--rule-strong); }
+.dt-buttons .btn:hover { background: var(--paper-deep); color: var(--ink); }
+.dataTables_wrapper .dataTables_filter input, .dataTables_wrapper .dataTables_length select { background: var(--card); border: 1px solid var(--rule-strong); border-radius: var(--radius); }
+.dataTables_info { font-family: var(--font-mono); font-size: .74rem; color: var(--ink-faint); }
+
+/* search results */
+.search-results { list-style: none; padding: 0; margin: 0; max-width: 48rem; }
+.search-result { padding: 1.1rem 0; border-bottom: 1px solid var(--rule); }
+.search-title { font-family: var(--font-display); font-weight: 600; font-size: 1.3rem; color: var(--ink); }
+.search-title:hover { color: var(--accent); }
+.search-excerpt { margin: .4rem 0 0; color: var(--ink-soft); }
+mark { background: var(--gold-wash); color: var(--ink); padding: 0 .1em; }
