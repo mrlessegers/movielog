@@ -20,19 +20,24 @@ custom-foot: js/browse-js.html
 </div>
 
 {%- assign films = site.data[site.metadata] | where_exp: 'f','f.objectid' -%}
-{%- capture decade_list -%}{% for f in films %}{% assign y = f.date | plus: 0 %}{% if y > 1800 %}{{ y | divided_by: 10 | times: 10 }}s;{% endif %}{% endfor %}{%- endcapture -%}
+{%- capture decade_list -%}{% for f in films %}{% assign y = f.date | plus: 0 %}{% if y > 1800 %}{{ y | divided_by: 10 | times: 10 }}s;{% endif %}{% endfor %}{% for f in site.data.watchlist %}{% assign y = f.year | plus: 0 %}{% if y > 1800 %}{{ y | divided_by: 10 | times: 10 }}s;{% endif %}{% endfor %}{%- endcapture -%}
 {%- assign decades = decade_list | split: ';' | uniq | sort -%}
 <div class="browse-bar">
+    <div class="browse-bar-row" role="group" aria-label="Show">
+        <span class="browse-bar-label">Show</span>
+        <button type="button" class="browse-pill browse-view" data-view="log" aria-pressed="true">Log · {{ films.size }}</button>
+        <button type="button" class="browse-pill browse-view" data-view="watchlist" aria-pressed="false">Watchlist · {{ site.data.watchlist.size }}</button>
+    </div>
     <div class="browse-bar-row" role="group" aria-label="Sort films">
         <span class="browse-bar-label">Sort</span>
         <button type="button" class="browse-pill browse-sort" data-sort="random" aria-pressed="true">Random</button>
         <button type="button" class="browse-pill browse-sort" data-sort="title" aria-pressed="false">Title<span class="dir" aria-hidden="true"></span></button>
         <button type="button" class="browse-pill browse-sort" data-sort="date" aria-pressed="false">Year<span class="dir" aria-hidden="true"></span></button>
-        <button type="button" class="browse-pill browse-sort" data-sort="stars" aria-pressed="false">Rating<span class="dir" aria-hidden="true"></span></button>
-        <button type="button" class="browse-pill browse-sort" data-sort="watched" aria-pressed="false">Watched<span class="dir" aria-hidden="true"></span></button>
+        <button type="button" class="browse-pill browse-sort" data-sort="stars" data-log-only aria-pressed="false">Rating<span class="dir" aria-hidden="true"></span></button>
+        <button type="button" class="browse-pill browse-sort" data-sort="watched" aria-pressed="false"><span class="sort-label" data-log="Watched" data-want="Added">Watched</span><span class="dir" aria-hidden="true"></span></button>
         <button type="button" class="browse-pill browse-sort" data-sort="creator" aria-pressed="false">Director<span class="dir" aria-hidden="true"></span></button>
     </div>
-    <div class="browse-bar-row" role="group" aria-label="Filter by rating">
+    <div class="browse-bar-row" role="group" aria-label="Filter by rating" data-log-only>
         <span class="browse-bar-label">Rating</span>
         <button type="button" class="browse-pill browse-quick" data-q="★★★★★">★★★★★ only</button>
         <button type="button" class="browse-pill browse-quick" data-q="★★★★½">★★★★½</button>
@@ -50,3 +55,11 @@ custom-foot: js/browse-js.html
 </div>
 
 <ul class="film-grid" id="browseItems"></ul>
+
+<style>
+  .film-card-acts { margin-top: .45rem; }
+  .film-card-acts button { font-family: var(--font-mono); font-size: .7rem; padding: .2rem .6rem; border: 1px solid var(--rule-strong, rgba(33,29,24,.25)); border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer; }
+  .film-card-acts button:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .film-card-note { font-style: italic; font-size: .9rem; color: var(--ink-soft); margin: .35rem 0 0; border-left: 2px solid var(--accent); padding-left: .5rem; }
+  .browse-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--ink); color: var(--paper); font-family: var(--font-mono); font-size: .78rem; padding: .6rem 1rem; border-radius: var(--radius, 4px); box-shadow: 0 8px 24px rgba(0,0,0,.25); z-index: 1050; max-width: 90vw; }
+</style>

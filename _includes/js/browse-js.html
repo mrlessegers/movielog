@@ -7,6 +7,7 @@
 {%- assign items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' -%}
 {% endif %}
 {%- assign fields = site.data.config-browse -%}
+{%- assign wl = site.data.watchlist -%}
 <script>
 
 /* add items */
@@ -15,10 +16,21 @@ var items = [
     { "title":{{ i.title | strip | jsonify }}, "format":{% if i.format %}{{ i.format | jsonify }}{% else %}""{% endif %}, {% for f in fields %}{% if i[f.field] %}{{ f.field | jsonify }}:{{ i[f.field] | strip | jsonify }},{% endif %}{% endfor %} {% if i.youtubeid %} "youtube": {{ i.youtubeid | jsonify }}, {% endif %}{% if  i.filename contains '/' %}"filename": "{{ i.filename }}" {% else %}"filename":"{{ '/objects/' | relative_url | append: i.filename }}"{% endif %}, "link": "{% if i.parentid %}{{ i.parentid }}#{{ i.objectid }}{% else %}{{ i.objectid }}{% endif %}", "id":{{ i.objectid | jsonify }} }{% unless forloop.last %},{% endunless %}{% endfor %}
 ];
 
+/* watchlist films, mapped onto the same fields as the log (creator, date, location; "watched" holds the date added) */
+var wantItems = [
+    {% for f in wl %}{ "want":true, "title":{{ f.title | strip | jsonify }}, "format":{% if f.image and f.image != "" %}"image/jpeg"{% else %}""{% endif %}, "filename":{{ f.image | default: "" | jsonify }}, "creator":{{ f.director | default: "" | jsonify }}, "date":{{ f.year | default: "" | jsonify }}, "location":{{ f.country | default: "" | jsonify }}, "watched":{{ f.added | default: "" | jsonify }}, "runtime":{{ f.runtime | default: "" | jsonify }}, "note":{{ f.note | default: "" | jsonify }}, "lb":{{ f.letterboxd_url | default: "" | jsonify }}, "mubi":{{ f.mubi_url | default: "" | jsonify }}, "tmdb":{{ f.tmdb_id | default: "" | jsonify }} }{% unless forloop.last %},{% endunless %}{% endfor %}
+];
+var logItems = items;
+
 /* function to create cards for each item (film-card style, see _sass/_custom.scss) */
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
-function makeCard(obj) {
-    var itemHref = "{{ '/item.html' | relative_url | append: '?id=' }}" + obj.link;
+var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function since(d) { var m = /^(\d{4})-(\d{2})/.exec(d || ''); return m ? MONTHS[m[2] - 1] + ' ' + m[1] : ''; }
+function dur(m) { m = parseInt(m, 10) || 0; if (!m) return ''; var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : m + ' min'; }
+function tmdbUrl(id) { id = String(id); return id.indexOf('tv:') === 0 ? 'https://www.themoviedb.org/tv/' + encodeURIComponent(id.slice(3)) : 'https://www.themoviedb.org/movie/' + encodeURIComponent(id); }
+function wantHref(obj) { return obj.lb || obj.mubi || (obj.tmdb ? tmdbUrl(obj.tmdb) : ''); }
+function makeCard(obj, idx) {
+    var itemHref = obj.want ? wantHref(obj) : "{{ '/item.html' | relative_url | append: '?id=' }}" + obj.link;
     var filter = function (v, label) { return '<a class="browse-facet" href="#' + encodeURIComponent(v) + '" title="Show films matching ' + esc(v) + '">' + esc(label || v) + '</a>'; };
     var still = obj.format.includes("image")
         ? '<img class="film-still lazyload" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 9%27%3E%3C/svg%3E" data-src="' + esc(obj.filename.replace('size=800x', 'size=400x')) + '" alt="">'
@@ -26,14 +38,23 @@ function makeCard(obj) {
     var directors = (obj.creator || '').split(';').map(function (d) { return d.trim(); }).filter(Boolean);
     var by = directors.slice(0, 2).map(function (d) { return filter(d); }).join(', ') + (directors.length > 2 ? ' et al.' : '');
     if (obj.date) by += (by ? ' · ' : '') + filter(obj.date);
-    var card = '<li><a class="film-card" href="' + itemHref + '">' + still +
-        '<span class="d-block film-card-title">' + esc(obj.title) + '</span></a>' +
-        (by ? '<span class="d-block film-card-by">' + by + '</span>' : '') +
+    var open = itemHref ? '<a class="film-card" href="' + esc(itemHref) + '"' + (obj.want ? ' target="_blank" rel="noopener"' : '') + '>' : '<span class="film-card">';
+    var card = '<li>' + open + still +
+        '<span class="d-block film-card-title">' + esc(obj.title) + '</span>' + (itemHref ? '</a>' : '</span>') +
+        (by ? '<span class="d-block film-card-by">' + by + '</span>' : '');
+    if (obj.want) {
+        card += '<span class="d-block film-card-meta">' + [obj.watched ? 'on the list since ' + since(obj.watched) : '', dur(obj.runtime)].filter(Boolean).map(esc).join(' · ') + '</span>' +
+            (obj.note ? '<p class="film-card-note">' + esc(obj.note) + '</p>' : '');
+    } else card +=
         '<span class="d-block film-card-meta">' + (obj.stars ? '<a class="browse-facet stars" href="#' + encodeURIComponent(obj.stars) + '" title="Show films rated ' + esc(obj.stars) + '">' + esc(obj.stars) + '</a> · ' : '') + (obj.watched ? 'seen ' + esc(obj.watched) : '') + '</span>';
     if (obj.location) {
         card += '<div class="mt-2">' + obj.location.split(';').filter(function (c) { return c.trim(); }).map(function (c) {
             return '<a class="tag" href="#' + encodeURIComponent(c.trim()) + '">' + esc(c.trim()) + '</a>';
         }).join('') + '</div>';
+    }
+    if (obj.want) {
+        card += '<div class="film-card-acts"><button type="button" data-cmd="watched" data-i="' + idx + '" title="Copy the command that logs this film as watched">Watched</button> ' +
+            '<button type="button" data-cmd="unwant" data-i="' + idx + '" title="Copy the command that takes this film off the watchlist">Remove</button></div>';
     }
     return card + '</li>';
 }
@@ -52,7 +73,7 @@ function filterItems(arr,q) {
         for (var i = 0, len = arr.length; i < len; i++) {
             var val = "";
             for (var k in arr[i]) { 
-                if (k != "img") { val += arr[i][k] + " "; }
+                if (k != "img" && k != "want") { val += arr[i][k] + " "; }
             }
             if(val.toUpperCase().indexOf(q) != -1){
                 filteredItems.push(arr[i]);
@@ -60,12 +81,12 @@ function filterItems(arr,q) {
         }
     }
     // add number 
-    document.querySelector("#numberOf").innerHTML = '<strong>' + filteredItems.length.toLocaleString() + '</strong>' + (q ? ' of ' + items.length.toLocaleString() : '') + ' films' + (q ? ' matching “' + esc(q.toLowerCase()) + '”' : '');
+    document.querySelector("#numberOf").innerHTML = '<strong>' + filteredItems.length.toLocaleString() + '</strong>' + (q ? ' of ' + items.length.toLocaleString() : '') + (view === 'watchlist' ? ' films to see' : ' films') + (q ? ' matching “' + esc(q.toLowerCase()) + '”' : '');
     
     // add stuff, make cards first in giant var, then add all at once to speed things up
     var cards = "";
     for (var i = 0, len = filteredItems.length; i < len; i++) {
-        cards += makeCard(filteredItems[i]);
+        cards += makeCard(filteredItems[i], items.indexOf(filteredItems[i]));
     }
     browseItemsDiv.innerHTML = cards;
 
@@ -91,7 +112,21 @@ function shuffle(array) {
 /* init browse page */
 
 /* randomize items once at page load */
-shuffle(items);
+shuffle(logItems);
+shuffle(wantItems);
+
+/* Log | Watchlist view, kept in ?view= so #filters keep working */
+var view = new URLSearchParams(location.search).get('view') === 'watchlist' ? 'watchlist' : 'log';
+var headingEl = document.querySelector('#browseHeading');
+var HEADINGS = { log: headingEl ? headingEl.textContent : '', watchlist: 'Films I still want to see' };
+function applyView() {
+    items = view === 'watchlist' ? wantItems : logItems;
+    document.querySelectorAll('.browse-view').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.view === view)); });
+    document.querySelectorAll('[data-log-only]').forEach(function (el) { el.classList.toggle('d-none', view === 'watchlist'); });
+    document.querySelectorAll('.sort-label').forEach(function (el) { el.textContent = view === 'watchlist' ? el.dataset.want : el.dataset.log; });
+    if (headingEl) headingEl.textContent = HEADINGS[view];
+}
+applyView();
 
 /* set some elements */ 
 var loadingIcon = document.querySelector("#loadingIcon");
@@ -114,6 +149,33 @@ if(window.location.hash) {
     query = "";
     filterItems(items,query);
 }
+
+document.querySelectorAll('.browse-view').forEach(function (b) {
+    b.addEventListener('click', function () {
+        if (b.dataset.view === view) return;
+        view = b.dataset.view;
+        var url = new URL(location.href);
+        if (view === 'watchlist') url.searchParams.set('view', 'watchlist'); else url.searchParams.delete('view');
+        history.replaceState(null, '', url);
+        applyView();
+        if (view === 'watchlist' && sortState.field === 'stars') { sortState = { field: 'random', desc: false }; paintSort(); }
+        if (sortState.field !== 'random') sorting(items, sortState.field, sortState.desc);
+        filterItems(items, filterTextBox.value);
+    });
+});
+
+/* Watched / Remove on watchlist cards: copy the movielog.py command (the site itself is read-only) */
+function toast(msg) { var t = document.createElement('div'); t.className = 'browse-toast'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2800); }
+browseItemsDiv.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cmd]'); if (!b) return;
+    var f = items[+b.dataset.i]; if (!f || !f.want) return;
+    var title = '"' + f.title.replace(/"/g, '\\"') + '"', year = f.date ? ' --year ' + f.date : '';
+    var cmd = b.dataset.cmd === 'watched'
+        ? 'python3 scripts/movielog.py watched ' + title + year + ' --rating '
+        : 'python3 scripts/movielog.py unwant ' + title + year;
+    var done = b.dataset.cmd === 'watched' ? 'Copied. Add your rating at the end, run it in the repo folder, then commit.' : 'Copied. Run it in the repo folder, then commit.';
+    (navigator.clipboard ? navigator.clipboard.writeText(cmd) : Promise.reject()).then(function () { toast(done); }, function () { window.prompt('Copy this command:', cmd); });
+});
 
 /* filter form */
 function submitFilter() {

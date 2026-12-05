@@ -7,3 +7,4 @@ permalink: /browse.html
 ---
 
 ## Every film I have watched
+{: #browseHeading}
