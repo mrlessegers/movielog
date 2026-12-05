@@ -9,13 +9,6 @@ layout: default
   .tl-side .form-check { margin-bottom: .15rem; }
   .tl-side .form-label { color: var(--ink-faint); }
   .tl-count { color: var(--ink-faint); font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: .78em; }
-  .tl-groups { list-style: none; padding: 0; margin: 0; }
-  .tl-groups button { all: unset; cursor: pointer; display: grid; grid-template-columns: 4.8rem 1fr 2.8rem; align-items: center; gap: .4rem; width: 100%; padding: .14rem .35rem; border-radius: var(--radius); font-size: .92rem; }
-  .tl-groups button:hover, .tl-groups button:focus-visible { background: var(--paper-deep); }
-  .tl-groups button.active { background: var(--accent-wash); color: var(--accent); font-weight: 600; }
-  .tl-bar { height: .45rem; border-radius: .2rem; background: var(--rule); overflow: hidden; display: flex; }
-  .tl-bar span { display: block; height: 100%; }
-  .tl-groups .tl-count { text-align: right; }
   .src-m { background: var(--src-m); } .src-l { background: var(--src-l); } .src-b { background: var(--src-b); }
   .tl-dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .35rem; vertical-align: baseline; }
   .tl-section { scroll-margin-top: 5rem; margin-bottom: 2.5rem; }
@@ -36,7 +29,7 @@ layout: default
   .tl-stars { color: var(--gold); font-size: .8rem; }
   .tl-empty { padding: 3rem 0; text-align: center; color: var(--ink-faint); }
   #tl-summary { font-family: var(--font-display); font-size: 1.35rem; }
-  @media (max-width: 991.98px) { .tl-side { position: static; max-height: none; } .tl-groups { max-height: 40vh; overflow-y: auto; } }
+  @media (max-width: 991.98px) { .tl-side { position: static; max-height: none; } }
 </style>
 
 <div class="container my-4">
@@ -80,8 +73,8 @@ layout: default
           <button id="tl-order" type="button" class="btn btn-outline-secondary btn-sm" aria-label="Newest first" title="Newest first">↓</button>
         </div>
 
-        <h2 id="tl-groups-label">Jump to</h2>
-        <ul class="tl-groups" id="tl-groups" aria-labelledby="tl-groups-label"></ul>
+        <h2><label for="tl-jump">Jump to</label></h2>
+        <select id="tl-jump" class="form-select form-select-sm"></select>
       </div>
     </aside>
 
@@ -218,14 +211,14 @@ layout: default
         ', arranged by ' + (state.by === 'watched' ? 'the date I watched them' : 'release date') + '.'
       : 'No films match these filters.';
 
-    // sidebar: one row per group with a stacked bar showing the MUBI / Letterboxd / both split
-    $('tl-groups').innerHTML = keys.map(function (k) {
+    // "Jump to": one option per group, with its count and MUBI / Letterboxd split
+    $('tl-jump').innerHTML = keys.map(function (k) {
       var g = groups[k], c = { m: 0, l: 0, b: 0 };
       g.forEach(function (f) { c[f.s]++; });
-      var bar = ['m','b','l'].map(function (s) { return c[s] ? '<span class="src-' + s + '" style="width:' + (c[s] / max * 100) + '%"></span>' : ''; }).join('');
-      return '<li><button type="button" data-target="g-' + (k || 'none') + '" aria-label="' + esc(label(k)) + ', ' + g.length + ' films">' +
-        '<span>' + esc(label(k)) + '</span><span class="tl-bar" aria-hidden="true">' + bar + '</span><span class="tl-count">' + g.length + '</span></button></li>';
+      var split = ['m','l','b'].filter(function (s) { return c[s] && c[s] < g.length; }).map(function (s) { return c[s] + ' ' + SRC_NAME[s]; }).join(', ');
+      return '<option value="g-' + (k || 'none') + '">' + esc(label(k)) + ' \u00b7 ' + g.length + (g.length === 1 ? ' film' : ' films') + (split ? ' (' + esc(split) + ')' : '') + '</option>';
     }).join('');
+    $('tl-jump').disabled = !keys.length;
 
     $('tl-main').innerHTML = total ? keys.map(function (k) {
       var g = groups[k].sort(cmpWithin);
@@ -240,9 +233,7 @@ layout: default
       observer = new IntersectionObserver(function (entries) {
         entries.forEach(function (e) {
           if (!e.isIntersecting) return;
-          document.querySelectorAll('#tl-groups button.active').forEach(function (b) { b.classList.remove('active'); });
-          var btn = document.querySelector('#tl-groups button[data-target="' + e.target.id + '"]');
-          if (btn) { btn.classList.add('active'); btn.scrollIntoView({ block: 'nearest' }); }
+          $('tl-jump').value = e.target.id;
         });
       }, { rootMargin: '0px 0px -85% 0px' });
       document.querySelectorAll('.tl-section').forEach(function (s) { observer.observe(s); });
@@ -259,9 +250,8 @@ layout: default
   var qTimer; $('tl-q').addEventListener('input', function (e) { clearTimeout(qTimer); qTimer = setTimeout(function () { state.q = e.target.value.trim(); render(); }, 200); });
   $('tl-sort').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
   $('tl-order').addEventListener('click', function () { state.desc = !state.desc; render(); });
-  $('tl-groups').addEventListener('click', function (e) {
-    var b = e.target.closest('button'); if (!b) return;
-    var s = document.getElementById(b.dataset.target); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('tl-jump').addEventListener('change', function (e) {
+    var s = document.getElementById(e.target.value); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   var jump = location.hash.slice(1);
