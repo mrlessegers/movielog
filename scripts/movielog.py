@@ -1101,9 +1101,9 @@ def cmd_runtimes(args):
 MUBI_HEADERS = {"Client": "web", "Client-Country": "US", "Accept": "application/json"}
 
 
-def _mubi_search(title):
+def _mubi_search(title, page=1):
     """Films from MUBI's public search (the one its website uses), as plain dicts."""
-    q = urllib.parse.urlencode({"query": title, "page": 1, "per_page": 24})
+    q = urllib.parse.urlencode({"query": title, "page": page, "per_page": 24})
     for attempt in range(5):
         try:
             d = _http_json(f"https://api.mubi.com/v4/search/films?{q}", headers=MUBI_HEADERS, timeout=20)
@@ -1126,6 +1126,60 @@ def _mubi_search(title):
                     "directors": [x.get("name", "") for x in (f.get("directors") or []) if isinstance(x, dict)],
                     "runtime": f.get("duration") or "", "url": f.get("web_url") or (
                         f"https://mubi.com/films/{f['slug']}" if f.get("slug") else "")})
+    return out
+
+
+WIKIDATA_API = "https://www.wikidata.org/w/api.php"
+# film, feature, short, documentary, animated, TV, silent, anthology/segment-like film classes
+WIKIDATA_FILM_CLASSES = ["Q11424", "Q24869", "Q24862", "Q93204", "Q202866", "Q506240", "Q226730", "Q1259759"]
+WIKIDATA_MINUTES = {"Q7727": 1, "Q11574": 1 / 60, "Q25235": 60}
+
+
+def _wd_get(params):
+    return _http_json(WIKIDATA_API + "?" + urllib.parse.urlencode(dict(params, format="json")), timeout=30)
+
+
+def _wikidata_search(title):
+    """Films on Wikidata whose name or alias matches the title, with their MUBI/TMDB ids and running time.
+    Wikidata knows many films under several titles (original, English, alternative spellings)."""
+    classes = "|".join(f"P31={c}" for c in WIKIDATA_FILM_CLASSES)
+    hits = _wd_get({"action": "query", "list": "search", "srnamespace": 0, "srlimit": 15,
+                    "srsearch": f"{title} haswbstatement:{classes}"}).get("query", {}).get("search", [])
+    ids = [h["title"] for h in hits if re.fullmatch(r"Q\d+", h.get("title", ""))]
+    if not ids:
+        return []
+    ents = _wd_get({"action": "wbgetentities", "ids": "|".join(ids), "props": "labels|aliases|claims"}).get("entities", {})
+
+    def vals(claims, prop):
+        return [c["mainsnak"]["datavalue"]["value"] for c in claims.get(prop, [])
+                if c.get("mainsnak", {}).get("snaktype") == "value" and c.get("rank") != "deprecated"]
+
+    dir_ids = sorted({v["id"] for e in ents.values() for v in vals(e.get("claims", {}), "P57")})
+    dir_names = {}
+    for i in range(0, len(dir_ids), 50):
+        for q, e in _wd_get({"action": "wbgetentities", "ids": "|".join(dir_ids[i:i + 50]), "props": "labels"}).get("entities", {}).items():
+            labels = e.get("labels", {})
+            lab = labels.get("en") or next(iter(labels.values()), None)
+            if lab:
+                dir_names[q] = lab["value"]
+    out = []
+    for q in ids:
+        e = ents.get(q) or {}
+        cl = e.get("claims", {})
+        names = [v["value"] for v in e.get("labels", {}).values()] + [a["value"] for al in e.get("aliases", {}).values() for a in al]
+        years = sorted(v["time"][1:5] for v in vals(cl, "P577") if v.get("time", "")[1:5].isdigit())
+        mins = ""
+        for v in vals(cl, "P2047"):
+            unit = v.get("unit", "").rsplit("/", 1)[-1]
+            if unit in WIKIDATA_MINUTES:
+                mins = round(float(v["amount"]) * WIKIDATA_MINUTES[unit]) or ""
+                break
+        mubi, tmdb_id = vals(cl, "P7299"), vals(cl, "P4947")
+        out.append({"id": q, "title": (e.get("labels", {}).get("en") or {}).get("value") or (names[0] if names else ""),
+                    "original_title": "", "aka": names, "year": years[0] if years else "",
+                    "directors": [dir_names[v["id"]] for v in vals(cl, "P57") if v["id"] in dir_names],
+                    "runtime": mins, "mubi": str(mubi[0]) if mubi else "", "tmdb": str(tmdb_id[0]) if tmdb_id else "",
+                    "url": f"https://www.wikidata.org/wiki/{q}"})
     return out
 
 
@@ -1153,8 +1207,7 @@ def _judge(row, cands, directors_of=None):
     for c in cands:
         if years(c) > 1:
             continue
-        names = {norm(c["title"]), norm(c["original_title"]), loose(c["title"]), loose(c["original_title"]),
-                 _compact(c["title"]), _compact(c["original_title"])} - {""}
+        names = {f(t) for t in [c["title"], c["original_title"]] + c.get("aka", []) for f in (norm, loose, _compact)} - {""}
         dirs = c["directors"]
         if dirs is None and directors_of and ours:
             dirs = c["directors"] = directors_of(c)
@@ -1177,7 +1230,7 @@ def cmd_match(args):
         todo = todo[: args.limit]
     key = os.environ.get("TMDB_API_KEY")
     print(f"Films without a MUBI or TMDB id: {len(todo)}." + ("" if key else " (TMDB skipped: no TMDB_API_KEY)"))
-    report, found = [], {"MUBI": 0, "TMDB": 0}
+    report, found = [], {"MUBI": 0, "TMDB": 0, "Wikidata": 0}
 
     def tmdb_dirs(c):
         try:
@@ -1194,6 +1247,17 @@ def cmd_match(args):
             sure, unsure = _judge(m, res)
             where = "MUBI"
             mubi_ok += 1
+            # common titles ("Room", "The Witch") can sit past the first page; also try without "The/A/An"
+            bare = re.sub(r"^(the|a|an)\s+", "", m["title"], flags=re.I)
+            for query, page in [(m["title"], 2), (m["title"], 3)] + ([(bare, 1)] if bare != m["title"] else []):
+                if sure:
+                    break
+                more = _mubi_search(query, page)
+                s2, u2 = _judge(m, more)
+                sure, unsure = s2, unsure + [c for c in u2 if c not in unsure]
+                if not more:
+                    break
+                time.sleep(args.delay)
         except Exception as e:
             mubi_fails += 1
             print(f"  MUBI search failed for {m['title']}: {type(e).__name__} {e}")
@@ -1207,9 +1271,26 @@ def cmd_match(args):
                 unsure += t_unsure
             except Exception as e:
                 print(f"  TMDB search failed for {m['title']}: {type(e).__name__} {e}")
+        if len(sure) != 1:
+            # Wikidata: other titles and spellings, and MUBI/TMDB ids that the searches above missed
+            try:
+                w_sure, w_unsure = _judge(m, _wikidata_search(m["title"]))
+                w_sure = [c for c in w_sure if c["mubi"] or c["tmdb"]]
+                if len(w_sure) == 1:
+                    sure, where = w_sure, "Wikidata"
+                unsure += [c for c in w_unsure if c["mubi"] or c["tmdb"]]
+            except Exception as e:
+                print(f"  Wikidata search failed for {m['title']}: {type(e).__name__} {e}")
         if len(sure) == 1:
             c = sure[0]
-            if where == "MUBI":
+            if where == "Wikidata":
+                if c["mubi"]:
+                    m["mubi_id"], m["mubi_url"] = c["mubi"], m["mubi_url"] or f"https://mubi.com/films/{c['mubi']}"
+                if c["tmdb"]:
+                    m["tmdb_id"] = c["tmdb"]
+                if c["runtime"] and not m["runtime"]:
+                    m["runtime"] = str(int(c["runtime"]))
+            elif where == "MUBI":
                 m["mubi_id"], m["mubi_url"] = c["id"], c["url"] or m["mubi_url"]
                 if c["runtime"] and not m["runtime"]:
                     m["runtime"] = str(int(c["runtime"]))
@@ -1229,7 +1310,8 @@ def cmd_match(args):
         time.sleep(args.delay)
     store.save()
     unsure_films = len({r[0] for r in report})
-    print(f"Matched {found['MUBI']} on MUBI and {found['TMDB']} on TMDB. Not matched: {unsure_films}.")
+    print(f"Matched {found['MUBI']} on MUBI, {found['TMDB']} on TMDB and {found['Wikidata']} through Wikidata. "
+          f"Not matched: {unsure_films}.")
     if args.report:
         with open(args.report, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
