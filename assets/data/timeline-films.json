@@ -1,0 +1,7 @@
+---
+# compact film list for the interactive timeline page
+---
+{%- assign items = site.data[site.metadata] | where_exp: 'item','item.objectid' -%}
+[{%- for f in items -%}
+{"i":{{ f.objectid | jsonify }},"t":{{ f.title | jsonify }},"y":{{ f.date | default: "" | jsonify }},"w":{{ f.watched | default: "" | jsonify }},"r":{{ f.rating | default: "" | jsonify }},"s":"{% if f.source contains 'MUBI' and f.source contains 'Letterboxd' %}b{% elsif f.source contains 'Letterboxd' %}l{% else %}m{% endif %}","d":{{ f.creator | default: "" | split: ";" | first | strip | jsonify }},"c":{{ f.location | default: "" | jsonify }},"p":{% if f.format contains 'image' %}{{ f.filename | jsonify }}{% else %}""{% endif %}}{% unless forloop.last %},{% endunless %}
+{%- endfor -%}]

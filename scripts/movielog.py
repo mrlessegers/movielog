@@ -414,33 +414,53 @@ def tmdb(path, key, **params):
         return json.load(resp)
 
 
+def _has_image(m):
+    return "image" in (m["format"] or "")
+
+
+def _pick(results, year, title):
+    """Choose the search result with the same title (or original title) and a release year within 1."""
+    want = {norm(title), loose(title)}
+    for r in results:
+        names = {norm(r.get("title")), norm(r.get("original_title")),
+                 loose(r.get("title") or ""), loose(r.get("original_title") or "")}
+        if not want & names:
+            continue
+        ry = (r.get("release_date") or "")[:4]
+        if not year or (ry.isdigit() and abs(int(ry) - int(year)) <= 1):
+            return r
+    return None
+
+
 def cmd_enrich(args):
     key = os.environ.get("TMDB_API_KEY")
     if not key:
         sys.exit("Set TMDB_API_KEY (free at https://www.themoviedb.org/settings/api) and run again.")
+    want_img = args.posters or args.stills
     store = Store()
-    todo = [m for m in store.movies if args.all or not (m["creator"] and m["location"] and m["tmdb_id"])]
+    todo = [m for m in store.movies
+            if args.all or not (m["creator"] and m["location"]) or (want_img and not _has_image(m))]
     if args.limit:
         todo = todo[: args.limit]
-    done = 0
+    done, missed = 0, []
     for m in todo:
         try:
             if m["tmdb_id"]:
                 movie_id = m["tmdb_id"]
             else:
-                q = {"query": m["title"]}
-                if m["date"]:
-                    q["year"] = m["date"]
-                res = tmdb("search/movie", key, **q).get("results") or []
-                if not res and m["date"]:
-                    res = tmdb("search/movie", key, query=m["title"]).get("results") or []
-                if not res:
-                    print(f"  not found: {m['title']} ({m['date']})")
+                year = m["date"] if m["date"].isdigit() else ""
+                hit = None
+                if year:
+                    hit = _pick(tmdb("search/movie", key, query=m["title"], year=year).get("results") or [], year, m["title"])
+                if not hit:
+                    hit = _pick(tmdb("search/movie", key, query=m["title"]).get("results") or [], year, m["title"])
+                if not hit:
+                    missed.append(f"{m['title']} ({m['date']})")
                     continue
-                movie_id = res[0]["id"]
+                movie_id = hit["id"]
             d = tmdb(f"movie/{movie_id}", key, append_to_response="credits")
         except Exception as e:  # network or API error: skip this film
-            print(f"  error for {m['title']}: {e}")
+            print(f"  error for {m['title']}: {type(e).__name__}")
             continue
         m["tmdb_id"] = str(movie_id)
         directors = [c["name"] for c in d.get("credits", {}).get("crew", []) if c.get("job") == "Director"]
@@ -451,15 +471,26 @@ def cmd_enrich(args):
             m["location"] = countries[0]
         if not m["date"] and d.get("release_date"):
             m["date"] = d["release_date"][:4]
-        if args.posters and d.get("poster_path"):
-            m["filename"] = f"https://image.tmdb.org/t/p/w342{d['poster_path']}"
-            m["format"] = "image/jpeg"
+        # never replace a MUBI still; only fill films that have no picture
+        if want_img and not m["mubi_id"] and not _has_image(m):
+            path = (args.stills and d.get("backdrop_path")) or d.get("poster_path") or d.get("backdrop_path")
+            if path:
+                size = "w780" if path == d.get("backdrop_path") else "w342"
+                m["filename"] = f"https://image.tmdb.org/t/p/{size}{path}"
+                m["format"] = "image/jpeg"
+        if args.verbose:
+            print(f"  {m['title']} ({m['date']}) -> {d.get('title')} ({(d.get('release_date') or '')[:4]}) "
+                  f"| {m['creator']} | {m['location']} | {'img' if _has_image(m) else 'no img'}")
         done += 1
         if done % 25 == 0:
             store.save()
             print(f"  {done}/{len(todo)}")
     store.save()
     print(f"Enriched {done} of {len(todo)} films.")
+    if missed:
+        print(f"Not found on TMDB ({len(missed)}):")
+        for t in missed:
+            print(f"  {t}")
 
 
 def cmd_export_letterboxd(args):
@@ -534,7 +565,9 @@ def main():
     s.set_defaults(func=cmd_watched)
 
     s = sub.add_parser("enrich", help="fill director/country (and posters) from TMDB")
-    s.add_argument("--posters", action="store_true", help="also add poster images")
+    s.add_argument("--posters", action="store_true", help="add poster images to films with no picture")
+    s.add_argument("--stills", action="store_true", help="add landscape stills (poster if none) to films with no picture")
+    s.add_argument("-v", "--verbose", action="store_true", help="print each match")
     s.add_argument("--all", action="store_true", help="look up every film, not just incomplete ones")
     s.add_argument("--limit", type=int)
     s.set_defaults(func=cmd_enrich)

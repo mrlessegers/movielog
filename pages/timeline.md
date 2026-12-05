@@ -1,8 +1,8 @@
 ---
 title: Timeline
-layout: timeline
+layout: timeline-films
 permalink: /timeline.html
-# a timeline visualization will be added below the content in this file
 ---
 
-## Films by release year
+<h1 class="h3">Timeline</h1>
+<p class="small text-muted">Arrange the films by when I watched them or when they came out. Then narrow them down by where I logged them.</p>

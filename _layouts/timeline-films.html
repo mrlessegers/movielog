@@ -1,0 +1,266 @@
+---
+# Interactive film timeline: group by watch date or release date, filter by source
+layout: default
+---
+<style>
+  .tl-side { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+  .tl-side h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: #6c757d; margin: 1.1rem 0 .4rem; }
+  .tl-side .form-check { margin-bottom: .15rem; }
+  .tl-count { color: #6c757d; font-variant-numeric: tabular-nums; }
+  .tl-groups { list-style: none; padding: 0; margin: 0; }
+  .tl-groups button { all: unset; cursor: pointer; display: grid; grid-template-columns: 4.6rem 1fr 2.8rem; align-items: center; gap: .4rem; width: 100%; padding: .12rem .3rem; border-radius: .25rem; font-size: .9rem; }
+  .tl-groups button:hover, .tl-groups button:focus-visible { background: rgba(0,0,0,.06); }
+  .tl-groups button.active { background: rgba(13,110,253,.12); font-weight: 600; }
+  .tl-bar { height: .45rem; border-radius: .2rem; background: #ced4da; overflow: hidden; display: flex; }
+  .tl-bar span { display: block; height: 100%; }
+  .tl-groups .tl-count { text-align: right; font-size: .8rem; }
+  .src-m { background: #0d6efd; } .src-l { background: #fd7e14; } .src-b { background: #6f42c1; }
+  .tl-dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .3rem; vertical-align: baseline; }
+  .tl-section { scroll-margin-top: 1rem; margin-bottom: 2rem; }
+  .tl-section > header { display: flex; align-items: baseline; gap: .75rem; border-bottom: 2px solid #dee2e6; margin-bottom: .75rem; padding-bottom: .25rem; position: sticky; top: 0; background: var(--bs-body-bg, #fff); z-index: 2; }
+  .tl-section > header h3 { margin: 0; }
+  .tl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; }
+  .tl-card { display: flex; flex-direction: column; text-decoration: none; color: inherit; border-radius: .35rem; overflow: hidden; background: #f8f9fa; border: 1px solid #e9ecef; transition: transform .12s, box-shadow .12s; }
+  .tl-card:hover, .tl-card:focus-visible { transform: translateY(-2px); box-shadow: 0 .3rem .8rem rgba(0,0,0,.12); color: inherit; }
+  .tl-img { aspect-ratio: 16 / 9; background: #343a40; position: relative; }
+  .tl-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tl-img .tl-noimg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.35); font-size: 1.6rem; font-weight: 700; letter-spacing: .05em; background: repeating-linear-gradient(90deg, #2b3035 0 14px, #343a40 14px 28px); }
+  .tl-img .tl-src { position: absolute; top: .3rem; right: .3rem; color: #fff; font-size: .65rem; font-weight: 600; padding: .05rem .35rem; border-radius: .2rem; }
+  .tl-meta { padding: .35rem .45rem .45rem; font-size: .8rem; line-height: 1.25; }
+  .tl-meta .tl-title { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tl-meta .tl-sub { color: #6c757d; }
+  .tl-stars { color: #b8860b; letter-spacing: -.05em; }
+  .tl-empty { padding: 3rem 0; text-align: center; color: #6c757d; }
+  @media (max-width: 991.98px) { .tl-side { position: static; max-height: none; } .tl-groups { max-height: 40vh; overflow-y: auto; } }
+</style>
+
+<div class="container-fluid px-lg-4 my-4">
+  <div class="row">
+    <aside class="col-lg-4 col-xl-3 mb-4" aria-label="Timeline controls">
+      <div class="tl-side pe-lg-2">
+        {{ content }}
+
+        <h2 id="tl-by-label">Arrange by</h2>
+        <div class="btn-group w-100" role="group" aria-labelledby="tl-by-label">
+          <input type="radio" class="btn-check" name="tl-by" id="tl-by-watched" value="watched" checked>
+          <label class="btn btn-outline-primary btn-sm" for="tl-by-watched">Date watched</label>
+          <input type="radio" class="btn-check" name="tl-by" id="tl-by-release" value="release">
+          <label class="btn btn-outline-primary btn-sm" for="tl-by-release">Release date</label>
+        </div>
+        <label for="tl-unit" class="visually-hidden">Group size</label>
+        <select id="tl-unit" class="form-select form-select-sm mt-2"></select>
+
+        <h2>Source</h2>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="tl-src-m" value="m" checked>
+          <label class="form-check-label" for="tl-src-m"><span class="tl-dot src-m"></span>MUBI only <span class="tl-count" data-src-count="m"></span></label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="tl-src-l" value="l" checked>
+          <label class="form-check-label" for="tl-src-l"><span class="tl-dot src-l"></span>Letterboxd only <span class="tl-count" data-src-count="l"></span></label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="tl-src-b" value="b" checked>
+          <label class="form-check-label" for="tl-src-b"><span class="tl-dot src-b"></span>Both <span class="tl-count" data-src-count="b"></span></label></div>
+
+        <h2>Filter</h2>
+        <label for="tl-min" class="form-label small mb-1">Minimum rating</label>
+        <select id="tl-min" class="form-select form-select-sm mb-2">
+          <option value="0">Any</option><option value="3">★★★ and up</option><option value="4">★★★★ and up</option><option value="4.5">★★★★½ and up</option><option value="5">★★★★★ only</option>
+        </select>
+        <label for="tl-q" class="form-label small mb-1">Title or director</label>
+        <input id="tl-q" type="search" class="form-control form-control-sm" placeholder="e.g. Lav Diaz">
+
+        <h2>Sort</h2>
+        <div class="d-flex gap-2">
+          <label for="tl-sort" class="visually-hidden">Sort films within each group by</label>
+          <select id="tl-sort" class="form-select form-select-sm">
+            <option value="date">By date</option><option value="rating">By rating</option><option value="title">By title</option>
+          </select>
+          <button id="tl-order" type="button" class="btn btn-outline-secondary btn-sm" aria-label="Newest first" title="Newest first">↓</button>
+        </div>
+
+        <h2 id="tl-groups-label">Jump to</h2>
+        <ul class="tl-groups" id="tl-groups" aria-labelledby="tl-groups-label"></ul>
+      </div>
+    </aside>
+
+    <main class="col-lg-8 col-xl-9">
+      <p class="lead mb-3" id="tl-summary" aria-live="polite">Loading films…</p>
+      <div id="tl-main"></div>
+    </main>
+  </div>
+</div>
+
+<script>
+(function () {
+  var DATA_URL = {{ '/assets/data/timeline-films.json' | relative_url | jsonify }};
+  var ITEM_URL = {{ '/item.html?id=' | relative_url | jsonify }};
+  var SRC_NAME = { m: 'MUBI', l: 'Letterboxd', b: 'MUBI + Letterboxd' };
+  var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var UNITS = { watched: [['year','By year'],['month','By month']], release: [['decade','By decade'],['year','By year']] };
+
+  var films = [];
+  var state = { by: 'watched', unit: 'year', src: { m: true, l: true, b: true }, min: 0, q: '', sort: 'date', desc: true };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  var stars = function (r) { r = parseFloat(r); if (isNaN(r)) return ''; return '★'.repeat(Math.floor(r)) + (r % 1 >= .5 ? '½' : ''); };
+  var fold = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
+
+  // ---- state <-> URL (so a view can be bookmarked or shared) ----
+  function readUrl() {
+    var p = new URLSearchParams(location.search);
+    if (p.get('by') === 'release') state.by = 'release';
+    var units = UNITS[state.by].map(function (u) { return u[0]; });
+    state.unit = units.indexOf(p.get('unit')) >= 0 ? p.get('unit') : units[0];
+    if (p.get('src')) { var s = p.get('src'); state.src = { m: s.indexOf('m') >= 0, l: s.indexOf('l') >= 0, b: s.indexOf('b') >= 0 }; }
+    if (p.get('min')) state.min = parseFloat(p.get('min')) || 0;
+    if (p.get('q')) state.q = p.get('q');
+    if (['rating','title'].indexOf(p.get('sort')) >= 0) state.sort = p.get('sort');
+    if (p.get('order') === 'asc') state.desc = false;
+  }
+  function writeUrl() {
+    var p = new URLSearchParams();
+    if (state.by !== 'watched') p.set('by', state.by);
+    if (state.unit !== UNITS[state.by][0][0]) p.set('unit', state.unit);
+    var src = ['m','l','b'].filter(function (k) { return state.src[k]; }).join('');
+    if (src !== 'mlb') p.set('src', src || 'none');
+    if (state.min) p.set('min', state.min);
+    if (state.q) p.set('q', state.q);
+    if (state.sort !== 'date') p.set('sort', state.sort);
+    if (!state.desc) p.set('order', 'asc');
+    var qs = p.toString();
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+  }
+  function syncControls() {
+    $('tl-by-' + state.by).checked = true;
+    $('tl-unit').innerHTML = UNITS[state.by].map(function (u) { return '<option value="' + u[0] + '">' + u[1] + '</option>'; }).join('');
+    $('tl-unit').value = state.unit;
+    ['m','l','b'].forEach(function (k) { $('tl-src-' + k).checked = state.src[k]; });
+    $('tl-min').value = String(state.min);
+    $('tl-q').value = state.q;
+    $('tl-sort').value = state.sort;
+    var label = state.desc ? (state.sort === 'title' ? 'Z to A' : 'Newest first') : (state.sort === 'title' ? 'A to Z' : 'Oldest first');
+    $('tl-order').textContent = state.desc ? '↓' : '↑';
+    $('tl-order').setAttribute('aria-label', label); $('tl-order').title = label;
+  }
+
+  // ---- grouping ----
+  function key(f) {
+    if (state.by === 'watched') {
+      if (!f.w) return '';
+      return state.unit === 'month' ? f.w.slice(0, 7) : f.w.slice(0, 4);
+    }
+    var y = parseInt(f.y, 10);
+    if (isNaN(y)) return '';
+    return state.unit === 'decade' ? String(Math.floor(y / 10) * 10) : String(y);
+  }
+  function label(k) {
+    if (!k) return state.by === 'watched' ? 'No watch date' : 'Unknown year';
+    if (state.by === 'watched' && state.unit === 'month') return MONTHS[parseInt(k.slice(5), 10) - 1] + ' ' + k.slice(0, 4);
+    if (state.by === 'release' && state.unit === 'decade') return k + 's';
+    return k;
+  }
+
+  function matches(f, ignoreSrc) {
+    if (!ignoreSrc && !state.src[f.s]) return false;
+    if (state.min && !(parseFloat(f.r) >= state.min)) return false;
+    if (state.q) { var q = fold(state.q); if (fold(f.t).indexOf(q) < 0 && fold(f.d).indexOf(q) < 0) return false; }
+    return true;
+  }
+
+  function cmpWithin(a, b) {
+    var d;
+    if (state.sort === 'rating') { d = (parseFloat(b.r) || 0) - (parseFloat(a.r) || 0); if (d) return d; }
+    else if (state.sort === 'title') { d = fold(a.t).localeCompare(fold(b.t)); return state.desc ? -d : d; }
+    var da = state.by === 'watched' ? a.w : a.y, db = state.by === 'watched' ? b.w : b.y;
+    d = da < db ? -1 : da > db ? 1 : 0;
+    if (d) return state.desc ? -d : d;
+    return fold(a.t).localeCompare(fold(b.t));
+  }
+
+  // ---- rendering ----
+  function card(f) {
+    var sub = [state.by === 'watched' ? f.y : (f.w ? 'seen ' + f.w.slice(0, 4) : ''), f.d].filter(Boolean).join(' · ');
+    var tip = f.t + (f.y ? ' (' + f.y + ')' : '') + (f.w ? ' — watched ' + f.w : '') + ' — ' + SRC_NAME[f.s];
+    var img = f.p
+      ? '<img loading="lazy" decoding="async" alt="" src="' + esc(f.p.replace('size=800x', 'size=400x')) + '">'
+      : '<div class="tl-noimg" aria-hidden="true">' + esc(f.y || '') + '</div>';
+    return '<a class="tl-card" href="' + ITEM_URL + encodeURIComponent(f.i) + '" title="' + esc(tip) + '">' +
+      '<div class="tl-img">' + img + '<span class="tl-src src-' + f.s + '">' + (f.s === 'b' ? 'M+L' : f.s === 'm' ? 'MUBI' : 'LB') + '</span></div>' +
+      '<div class="tl-meta"><div class="tl-title">' + esc(f.t) + '</div>' +
+      '<div class="tl-sub">' + esc(sub) + '</div>' +
+      (f.r ? '<div class="tl-stars" aria-label="' + f.r + ' stars">' + stars(f.r) + '</div>' : '') +
+      '</div></a>';
+  }
+
+  var observer;
+  function render() {
+    syncControls(); writeUrl();
+
+    // source counts respect the other filters, so the numbers beside the checkboxes stay meaningful
+    var srcCounts = { m: 0, l: 0, b: 0 };
+    films.forEach(function (f) { if (matches(f, true)) srcCounts[f.s]++; });
+    document.querySelectorAll('[data-src-count]').forEach(function (el) { el.textContent = '(' + srcCounts[el.dataset.srcCount].toLocaleString() + ')'; });
+
+    var groups = {};
+    films.forEach(function (f) { if (matches(f)) { var k = key(f); (groups[k] = groups[k] || []).push(f); } });
+    var keys = Object.keys(groups).sort(function (a, b) {
+      if (!a) return 1; if (!b) return -1;              // undated films always last
+      var d = a < b ? -1 : 1; return state.desc ? -d : d;
+    });
+    var total = keys.reduce(function (n, k) { return n + groups[k].length; }, 0);
+    var max = keys.reduce(function (n, k) { return Math.max(n, groups[k].length); }, 0);
+
+    $('tl-summary').textContent = total
+      ? total.toLocaleString() + ' films in ' + keys.length + ' ' + (state.unit === 'month' ? 'months' : state.unit === 'decade' ? 'decades' : 'years') +
+        ', arranged by ' + (state.by === 'watched' ? 'the date I watched them' : 'release date') + '.'
+      : 'No films match these filters.';
+
+    // sidebar: one row per group with a stacked bar showing the MUBI / Letterboxd / both split
+    $('tl-groups').innerHTML = keys.map(function (k) {
+      var g = groups[k], c = { m: 0, l: 0, b: 0 };
+      g.forEach(function (f) { c[f.s]++; });
+      var bar = ['m','b','l'].map(function (s) { return c[s] ? '<span class="src-' + s + '" style="width:' + (c[s] / max * 100) + '%"></span>' : ''; }).join('');
+      return '<li><button type="button" data-target="g-' + (k || 'none') + '" aria-label="' + esc(label(k)) + ', ' + g.length + ' films">' +
+        '<span>' + esc(label(k)) + '</span><span class="tl-bar" aria-hidden="true">' + bar + '</span><span class="tl-count">' + g.length + '</span></button></li>';
+    }).join('');
+
+    $('tl-main').innerHTML = total ? keys.map(function (k) {
+      var g = groups[k].sort(cmpWithin);
+      return '<section class="tl-section" id="g-' + (k || 'none') + '" aria-label="' + esc(label(k)) + '">' +
+        '<header><h3>' + esc(label(k)) + '</h3><span class="tl-count">' + g.length + (g.length === 1 ? ' film' : ' films') + '</span></header>' +
+        '<div class="tl-grid">' + g.map(card).join('') + '</div></section>';
+    }).join('') : '<p class="tl-empty">Try ticking more sources or lowering the minimum rating.</p>';
+
+    // highlight the group currently on screen
+    if (observer) observer.disconnect();
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (!e.isIntersecting) return;
+          document.querySelectorAll('#tl-groups button.active').forEach(function (b) { b.classList.remove('active'); });
+          var btn = document.querySelector('#tl-groups button[data-target="' + e.target.id + '"]');
+          if (btn) { btn.classList.add('active'); btn.scrollIntoView({ block: 'nearest' }); }
+        });
+      }, { rootMargin: '0px 0px -85% 0px' });
+      document.querySelectorAll('.tl-section').forEach(function (s) { observer.observe(s); });
+    }
+  }
+
+  // ---- events ----
+  document.querySelectorAll('input[name="tl-by"]').forEach(function (r) {
+    r.addEventListener('change', function () { state.by = r.value; state.unit = UNITS[state.by][0][0]; render(); });
+  });
+  $('tl-unit').addEventListener('change', function (e) { state.unit = e.target.value; render(); });
+  ['m','l','b'].forEach(function (k) { $('tl-src-' + k).addEventListener('change', function (e) { state.src[k] = e.target.checked; render(); }); });
+  $('tl-min').addEventListener('change', function (e) { state.min = parseFloat(e.target.value) || 0; render(); });
+  var qTimer; $('tl-q').addEventListener('input', function (e) { clearTimeout(qTimer); qTimer = setTimeout(function () { state.q = e.target.value.trim(); render(); }, 200); });
+  $('tl-sort').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+  $('tl-order').addEventListener('click', function () { state.desc = !state.desc; render(); });
+  $('tl-groups').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var s = document.getElementById(b.dataset.target); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  readUrl();
+  fetch(DATA_URL).then(function (r) { return r.json(); }).then(function (d) { films = d; render(); })
+    .catch(function () { $('tl-summary').textContent = 'Could not load the film list.'; });
+})();
+</script>
