@@ -406,3 +406,16 @@ mark { background: var(--gold-wash); color: var(--ink); padding: 0 .1em; }
 .home-review figcaption a { font-weight: 600; color: var(--ink); }
 .home-review figcaption a:hover { color: var(--accent); }
 .home-review .stars { font-size: .85rem; }
+
+/* Browse: sort + quick-filter buttons, clickable card facets */
+.browse-bar { margin: -.5rem 0 1.75rem; padding: 0 0 .9rem; border-bottom: 1px solid var(--rule, rgba(33,29,24,.15)); display: grid; gap: .55rem; }
+.browse-bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.browse-bar-label { font-family: var(--font-mono); font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-faint); width: 4.5rem; flex: none; }
+.browse-pill { font-family: var(--font-mono); font-size: .74rem; line-height: 1; padding: .45rem .7rem; border: 1px solid rgba(33,29,24,.25); border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.browse-pill:hover { border-color: var(--accent); color: var(--accent); }
+.browse-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.browse-pill[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.browse-pill .dir { font-weight: 600; }
+.browse-facet { color: inherit; text-decoration: none; border-bottom: 1px dotted transparent; }
+.browse-facet:hover { color: var(--accent); border-bottom-color: currentColor; }
+@media (max-width: 575.98px) { .browse-bar-label { width: 100%; } }

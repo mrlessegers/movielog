@@ -16,19 +16,32 @@ custom-foot: js/browse-js.html
     </form>
     <div class="browse-meta">
         <div class="browse-count" id="numberOf" aria-live="polite"></div>
-        <div class="dropdown">
-            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="browseSortButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                Sort: <span id="sortFilter">Random</span>
-            </button>
-            <div class="dropdown-menu dropdown-menu-end browse-sort-menu" aria-labelledby="browseSortButton">
-                <button class="dropdown-item browse-sort-item active" data-filter="random">Random</button>
-                <button class="dropdown-item browse-sort-item" data-filter="title">Title</button>
-                {% assign sort_options = site.data.config-browse | where_exp: 'i','i.sort_name != nil' %}
-                {% for o in sort_options %}
-                <button class="dropdown-item browse-sort-item" data-filter="{{ o.field | escape }}">{{ o.sort_name }}</button>
-                {% endfor %}
-            </div>
-        </div>
+    </div>
+</div>
+
+{%- assign films = site.data[site.metadata] | where_exp: 'f','f.objectid' -%}
+{%- capture decade_list -%}{% for f in films %}{% assign y = f.date | plus: 0 %}{% if y > 1800 %}{{ y | divided_by: 10 | times: 10 }}s;{% endif %}{% endfor %}{%- endcapture -%}
+{%- assign decades = decade_list | split: ';' | uniq | sort -%}
+<div class="browse-bar">
+    <div class="browse-bar-row" role="group" aria-label="Sort films">
+        <span class="browse-bar-label">Sort</span>
+        <button type="button" class="browse-pill browse-sort" data-sort="random" aria-pressed="true">Random</button>
+        <button type="button" class="browse-pill browse-sort" data-sort="title" aria-pressed="false">Title<span class="dir" aria-hidden="true"></span></button>
+        <button type="button" class="browse-pill browse-sort" data-sort="date" aria-pressed="false">Year<span class="dir" aria-hidden="true"></span></button>
+        <button type="button" class="browse-pill browse-sort" data-sort="stars" aria-pressed="false">Rating<span class="dir" aria-hidden="true"></span></button>
+        <button type="button" class="browse-pill browse-sort" data-sort="watched" aria-pressed="false">Watched<span class="dir" aria-hidden="true"></span></button>
+        <button type="button" class="browse-pill browse-sort" data-sort="creator" aria-pressed="false">Director<span class="dir" aria-hidden="true"></span></button>
+    </div>
+    <div class="browse-bar-row" role="group" aria-label="Filter by rating">
+        <span class="browse-bar-label">Rating</span>
+        <button type="button" class="browse-pill browse-quick" data-q="★★★★★">★★★★★ only</button>
+        <button type="button" class="browse-pill browse-quick" data-q="★★★★½">★★★★½</button>
+        <button type="button" class="browse-pill browse-quick" data-q="★★★★">★★★★ and up</button>
+        <button type="button" class="browse-pill browse-quick" data-q="★★★">★★★ and up</button>
+    </div>
+    <div class="browse-bar-row" role="group" aria-label="Filter by decade">
+        <span class="browse-bar-label">Decade</span>
+        {%- for d in decades %}<button type="button" class="browse-pill browse-quick" data-q="{{ d }}">{{ d }}</button>{% endfor %}
     </div>
 </div>
 
