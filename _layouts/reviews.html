@@ -18,15 +18,6 @@ layout: default
   .rv-seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
   .rv-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .rv-seg[aria-disabled="true"] { opacity: .45; pointer-events: none; }
-  .rv-jump { list-style: none; padding: 0; margin: 0; }
-  .rv-jump button { all: unset; cursor: pointer; display: grid; grid-template-columns: 3.4rem 1fr 4.4rem; align-items: center; gap: .45rem; width: 100%; padding: .12rem .35rem; border-radius: var(--radius); font-size: .9rem; }
-  .rv-jump button:hover, .rv-jump button:focus-visible { background: var(--paper-deep); }
-  .rv-jump button.active { background: var(--accent-wash); color: var(--accent); font-weight: 600; }
-  .rv-bar { height: .45rem; border-radius: .2rem; background: var(--rule); overflow: hidden; display: flex; }
-  .rv-bar span { display: block; height: 100%; background: var(--accent); }
-  .rv-jump .rv-count { text-align: right; }
-  .rv-legend { font-size: .82rem; color: var(--ink-faint); margin: .4rem 0 0; }
-  .rv-legend i { display: inline-block; width: .7rem; height: .45rem; border-radius: .15rem; margin: 0 .25rem 0 0; vertical-align: middle; }
 
   #rv-summary { font-family: var(--font-display); font-size: 1.35rem; margin-bottom: 1.25rem; }
   .rv-group { scroll-margin-top: 5rem; margin-bottom: 2.75rem; }
@@ -66,7 +57,7 @@ layout: default
   .rv-mini button { font-family: var(--font-mono); font-size: .68rem; margin-top: .3rem; }
   .rv-empty { padding: 3rem 0; text-align: center; color: var(--ink-faint); }
   .rv-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--ink); color: var(--paper); font-family: var(--font-mono); font-size: .78rem; padding: .6rem 1rem; border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,.25); z-index: 1050; max-width: 90vw; }
-  @media (max-width: 991.98px) { .rv-side { position: static; max-height: none; } .rv-jump { max-height: 40vh; overflow-y: auto; } }
+  @media (max-width: 991.98px) { .rv-side { position: static; max-height: none; } }
 </style>
 
 <div class="container py-4">
@@ -114,9 +105,8 @@ layout: default
           <option value="">MUBI &amp; Letterboxd</option><option value="MUBI">MUBI</option><option value="Letterboxd">Letterboxd</option>
         </select>
 
-        <h2 id="rv-jump-label">Jump to</h2>
-        <ul class="rv-jump" id="rv-jump" aria-labelledby="rv-jump-label"></ul>
-        <p class="rv-legend"><i style="background:var(--accent)"></i>reviewed <i style="background:var(--rule)" class="ms-2"></i>not yet</p>
+        <h2><label for="rv-jump">Jump to</label></h2>
+        <select id="rv-jump" class="form-select form-select-sm"></select>
       </div>
     </aside>
 
@@ -263,13 +253,11 @@ layout: default
       return state.show === 'reviewed' ? g.rev.length : state.show === 'unreviewed' ? g.todo.length : true;
     }).sort(function (a, b) { if (!a) return 1; if (!b) return -1; var d = a < b ? -1 : 1; return state.desc ? -d : d; });
 
-    var max = keys.reduce(function (m, k) { return Math.max(m, groups[k].rev.length + groups[k].todo.length); }, 0);
     $('rv-jump').innerHTML = keys.map(function (k) {
       var g = groups[k], n = g.rev.length + g.todo.length;
-      return '<li><button type="button" data-target="rv-g-' + (k || 'none') + '" aria-label="' + esc(label(k)) + ': ' + g.rev.length + ' of ' + n + ' reviewed">' +
-        '<span>' + esc(label(k)) + '</span><span class="rv-bar" aria-hidden="true" style="width:' + Math.max(8, n / max * 100) + '%"><span style="width:' + (n ? g.rev.length / n * 100 : 0) + '%"></span></span>' +
-        '<span class="rv-count">' + g.rev.length + '/' + n + '</span></button></li>';
+      return '<option value="rv-g-' + (k || 'none') + '">' + esc(label(k)) + ' \u00b7 ' + g.rev.length + ' of ' + n + ' reviewed</option>';
     }).join('');
+    $('rv-jump').disabled = !keys.length;
 
     var shown = keys.reduce(function (n, k) {
       return n + (state.show !== 'unreviewed' ? groups[k].rev.length : 0) + (state.show !== 'reviewed' ? groups[k].todo.length : 0);
@@ -299,9 +287,7 @@ layout: default
       observer = new IntersectionObserver(function (entries) {
         entries.forEach(function (e) {
           if (!e.isIntersecting) return;
-          document.querySelectorAll('#rv-jump button.active').forEach(function (b) { b.classList.remove('active'); });
-          var btn = document.querySelector('#rv-jump button[data-target="' + e.target.id + '"]');
-          if (btn) { btn.classList.add('active'); btn.scrollIntoView({ block: 'nearest' }); }
+          $('rv-jump').value = e.target.id;
         });
       }, { rootMargin: '0px 0px -85% 0px' });
       document.querySelectorAll('.rv-group').forEach(function (s) { observer.observe(s); });
@@ -322,9 +308,8 @@ layout: default
   var t; $('rv-q').addEventListener('input', function (e) { clearTimeout(t); t = setTimeout(function () { state.q = e.target.value.trim(); render(); }, 200); });
   $('rv-min').addEventListener('change', function (e) { state.min = parseFloat(e.target.value) || 0; render(); });
   $('rv-src').addEventListener('change', function (e) { state.src = e.target.value; render(); });
-  $('rv-jump').addEventListener('click', function (e) {
-    var b = e.target.closest('button'); if (!b) return;
-    var s = document.getElementById(b.dataset.target); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('rv-jump').addEventListener('change', function (e) {
+    var s = document.getElementById(e.target.value); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('rv-main').addEventListener('click', function (e) {
     var b = e.target.closest('[data-expand]');
