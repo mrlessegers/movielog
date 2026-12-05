@@ -22,6 +22,9 @@ python3 scripts/movielog.py watched "Sátántangó" --year 1994 --rating 4.5 --r
 # take a film off the watchlist without watching it
 python3 scripts/movielog.py unwant "Sátántangó"
 
+# fill in directors, countries, running times and stills for the watchlist (free TMDB key)
+TMDB_API_KEY=... python3 scripts/movielog.py enrich --watchlist
+
 python3 scripts/movielog.py stats
 ```
 

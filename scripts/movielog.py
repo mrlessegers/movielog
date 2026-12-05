@@ -43,6 +43,7 @@ MUBI_STILL = "https://images.mubicdn.net/images/film/{}/image-w1280.jpg?size=800
 
 WATCH_FIELDS = [
     "title", "year", "director", "added", "note", "letterboxd_url", "mubi_url", "tmdb_id",
+    "country", "runtime", "image",
 ]
 
 
@@ -455,11 +456,15 @@ def cmd_watched(args):
     wl = find(store.watchlist, args.title, args.year, year_key="year")
     year = args.year or (wl["year"] if wl else "")
     rec = {"title": args.title, "date": year, "creator": args.director or (wl["director"] if wl else ""),
-           "location": args.country or "", "rating": args.rating if args.rating is not None else "",
+           "location": args.country or (wl["country"] if wl else ""), "tmdb_id": wl["tmdb_id"] if wl else "", "rating": args.rating if args.rating is not None else "",
            "rated_on": args.date, "watched": args.date, "review": args.review or "",
            "subject": args.tags or "", "letterboxd_url": args.url or (wl["letterboxd_url"] if wl else ""),
            "source": "movielog"}
     status = store.upsert_movie(rec, prefer_title=True)
+    if wl and wl.get("image"):                     # keep the still found for the watchlist
+        row = find(store.movies, args.title, year)
+        if row is not None and "image" not in (row["format"] or "") and not row["mubi_id"]:
+            row["filename"], row["format"] = wl["image"], "image/jpeg"
     store.save()
     print(f"{'Logged' if status == 'added' else 'Updated'} “{args.title}”"
           f"{' and removed it from the watchlist' if wl else ''}.")
@@ -490,10 +495,71 @@ def _pick(results, year, title):
     return None
 
 
+def _country(d):
+    """Main country of a TMDB film: its origin country if given (production countries are alphabetical)."""
+    prod = d.get("production_countries") or []
+    names = {c.get("iso_3166_1"): c.get("name") for c in prod}
+    for code in d.get("origin_country") or []:
+        if names.get(code):
+            return names[code]
+    return prod[0]["name"] if prod else ""
+
+
+def _enrich_watchlist(store, key, args):
+    """Fill director, country, running time and a still for watchlist films from TMDB."""
+    todo = [w for w in store.watchlist if args.all or not (w["tmdb_id"] and w["image"])]
+    if args.limit:
+        todo = todo[: args.limit]
+    done, missed = 0, []
+    for w in todo:
+        try:
+            if w["tmdb_id"]:
+                movie_id = w["tmdb_id"]
+            else:
+                year = w["year"] if w["year"].isdigit() else ""
+                hit = None
+                if year:
+                    hit = _pick(tmdb("search/movie", key, query=w["title"], year=year).get("results") or [], year, w["title"])
+                if not hit:
+                    hit = _pick(tmdb("search/movie", key, query=w["title"]).get("results") or [], year, w["title"])
+                if not hit:
+                    missed.append(f"{w['title']} ({w['year']})")
+                    continue
+                movie_id = hit["id"]
+            d = tmdb(f"movie/{movie_id}", key, append_to_response="credits")
+        except Exception as e:  # network or API error: skip this film
+            print(f"  error for {w['title']}: {type(e).__name__}")
+            continue
+        w["tmdb_id"] = str(movie_id)
+        directors = [c["name"] for c in d.get("credits", {}).get("crew", []) if c.get("job") == "Director"]
+        if directors and not w["director"]:
+            w["director"] = join_multi(directors)
+        if not w["country"] or args.all:
+            w["country"] = _country(d) or w["country"]
+        if d.get("runtime") and not w["runtime"]:
+            w["runtime"] = str(d["runtime"])
+        if not w["year"] and d.get("release_date"):
+            w["year"] = d["release_date"][:4]
+        if not w["image"]:
+            if d.get("backdrop_path"):
+                w["image"] = f"https://image.tmdb.org/t/p/w780{d['backdrop_path']}"
+            elif d.get("poster_path"):
+                w["image"] = f"https://image.tmdb.org/t/p/w342{d['poster_path']}"
+        if args.verbose:
+            print(f"  {w['title']} ({w['year']}) -> {d.get('title')} | {w['director']} | {w['country']} | {w['runtime']} min")
+        done += 1
+    store.save()
+    print(f"Watchlist: enriched {done} of {len(todo)} films.")
+    for t in missed:
+        print(f"  not found: {t}")
+
+
 def cmd_enrich(args):
     key = os.environ.get("TMDB_API_KEY")
     if not key:
         sys.exit("Set TMDB_API_KEY (free at https://www.themoviedb.org/settings/api) and run again.")
+    if args.watchlist:
+        return _enrich_watchlist(Store(), key, args)
     want_img = args.posters or args.stills
     store = Store()
     todo = [m for m in store.movies
@@ -524,9 +590,8 @@ def cmd_enrich(args):
         directors = [c["name"] for c in d.get("credits", {}).get("crew", []) if c.get("job") == "Director"]
         if directors and not m["creator"]:
             m["creator"] = join_multi(directors)
-        countries = [c["name"] for c in d.get("production_countries", [])]
-        if countries and not m["location"]:
-            m["location"] = countries[0]
+        if not m["location"]:
+            m["location"] = _country(d)
         if not m["date"] and d.get("release_date"):
             m["date"] = d["release_date"][:4]
         # never replace a MUBI still; only fill films that have no picture
@@ -697,6 +762,7 @@ def main():
     s = sub.add_parser("enrich", help="fill director/country (and posters) from TMDB")
     s.add_argument("--posters", action="store_true", help="add poster images to films with no picture")
     s.add_argument("--stills", action="store_true", help="add landscape stills (poster if none) to films with no picture")
+    s.add_argument("--watchlist", action="store_true", help="enrich the watchlist instead (director, country, runtime, still)")
     s.add_argument("-v", "--verbose", action="store_true", help="print each match")
     s.add_argument("--all", action="store_true", help="look up every film, not just incomplete ones")
     s.add_argument("--limit", type=int)

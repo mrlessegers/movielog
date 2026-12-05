@@ -1,0 +1,197 @@
+---
+# Watchlist: films still to see, from _data/watchlist.csv
+layout: default
+---
+{%- assign wl = site.data.watchlist -%}
+<style>
+  .wl-stats { display: grid; grid-template-columns: repeat(2, 1fr); margin: 0; border-top: 1px solid var(--ink); }
+  @media (min-width: 768px) { .wl-stats { grid-template-columns: repeat(4, 1fr); } }
+  .wl-stats .stat { padding: .9rem 1rem 0 0; }
+  .wl-stats .stat:nth-child(even) { padding-left: 1rem; border-left: 1px solid var(--rule); }
+  @media (min-width: 768px) { .wl-stats .stat + .stat { padding-left: 1rem; border-left: 1px solid var(--rule); } }
+  .wl-stats dd { font-family: var(--font-display); font-size: 1.6rem; font-weight: 600; margin: .3rem 0 0; white-space: nowrap; }
+  .wl-chips { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 999px; overflow: hidden; }
+  .wl-chips button { all: unset; cursor: pointer; font-family: var(--font-mono); font-size: .72rem; letter-spacing: .04em; padding: .38rem .8rem; color: var(--ink-soft); }
+  .wl-chips button + button { border-left: 1px solid var(--rule-strong); }
+  .wl-chips button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .wl-chips button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .wl-controls { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; }
+  .wl-controls .form-select { width: auto; }
+  .wl-group { margin-bottom: 2.75rem; scroll-margin-top: 5rem; }
+  .wl-group > header { display: flex; align-items: baseline; gap: .8rem; border-bottom: 1px solid var(--ink); padding: .4rem 0 .3rem; margin-bottom: 1.25rem; position: sticky; top: 3.4rem; background: var(--paper); z-index: 2; }
+  .wl-group > header h2 { margin: 0; font-size: 1.6rem; }
+  .wl-group > header span { font-family: var(--font-mono); font-size: .76rem; color: var(--ink-faint); }
+  .wl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2rem 1.5rem; list-style: none; margin: 0; padding: 0; }
+  .wl-card { display: flex; flex-direction: column; }
+  .wl-still { position: relative; display: block; }
+  .wl-still img, .wl-still .film-still-blank { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 2px; box-shadow: var(--shadow-still); display: flex; }
+  .wl-runtime { position: absolute; right: .4rem; bottom: .4rem; font-family: var(--font-mono); font-size: .66rem; color: #fff; background: rgba(33, 29, 24, .78); padding: .12rem .42rem; border-radius: 999px; }
+  .wl-title { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; line-height: 1.25; margin: .8rem 0 .15rem; }
+  .wl-by { color: var(--ink-soft); font-size: .95rem; line-height: 1.35; }
+  .wl-note { font-style: italic; color: var(--ink); margin: .45rem 0 0; font-size: .95rem; border-left: 2px solid var(--accent); padding-left: .55rem; }
+  .wl-added { font-family: var(--font-mono); font-size: .68rem; color: var(--ink-faint); margin-top: .25rem; }
+  .wl-foot { margin-top: auto; padding-top: .75rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; font-family: var(--font-mono); font-size: .7rem; }
+  .wl-links { display: flex; gap: .8rem; }
+  .wl-links a { color: var(--ink-soft); }
+  .wl-links a:hover { color: var(--accent); }
+  .wl-acts { display: flex; gap: .35rem; }
+  .wl-acts button { all: unset; cursor: pointer; padding: .2rem .55rem; border: 1px solid var(--rule-strong); border-radius: 999px; color: var(--ink); background: var(--card); }
+  .wl-acts button:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .wl-acts button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wl-manage { margin-top: 3.5rem; padding: 1.25rem 1.5rem; background: var(--card); border: 1px solid var(--rule); border-top: 3px solid var(--accent); border-radius: var(--radius); }
+  .wl-manage pre { margin: .6rem 0 0; font-size: .8rem; white-space: pre-wrap; color: var(--ink-soft); }
+  .wl-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--ink); color: var(--paper); font-family: var(--font-mono); font-size: .78rem; padding: .6rem 1rem; border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,.25); z-index: 1050; max-width: 90vw; }
+</style>
+
+<div class="container py-4">
+  <div class="row g-4 align-items-end mb-4">
+    <div class="col-lg-6">
+      <p class="eyebrow mb-1">Watchlist</p>
+      <h1 class="mb-2">Films to see</h1>
+      <p class="lede mb-0">What I mean to watch next. Once I log a film as watched it moves into the <a href="{{ '/browse.html' | relative_url }}">log</a>.</p>
+    </div>
+    <div class="col-lg-6">
+      <dl class="wl-stats" id="wl-stats"></dl>
+    </div>
+  </div>
+
+  {% if wl.size > 0 %}
+  <div class="browse-toolbar">
+    <div class="browse-search">
+      <label for="wl-q" class="visually-hidden">Filter the watchlist</label>
+      <input id="wl-q" type="search" class="form-control" placeholder="Filter by title, director, country or note…">
+    </div>
+    <div class="wl-controls">
+      <div class="wl-chips" role="group" aria-label="Length">
+        <button type="button" data-len="" aria-pressed="true">Any length</button>
+        <button type="button" data-len="short" aria-pressed="false">Shorts</button>
+        <button type="button" data-len="feature" aria-pressed="false">Features</button>
+        <button type="button" data-len="long" aria-pressed="false">2½ h+</button>
+      </div>
+      <label class="visually-hidden" for="wl-group">Group by</label>
+      <select id="wl-group" class="form-select form-select-sm">
+        <option value="">No grouping</option><option value="decade">Group by release decade</option><option value="added">Group by year added</option>
+      </select>
+      <label class="visually-hidden" for="wl-sort">Sort</label>
+      <select id="wl-sort" class="form-select form-select-sm">
+        <option value="added">Recently added</option><option value="added-asc">Longest waiting</option>
+        <option value="year">Newest release</option><option value="year-asc">Oldest release</option>
+        <option value="title">Title A–Z</option><option value="short">Shortest first</option>
+      </select>
+      <span class="browse-count" id="wl-count" aria-live="polite"></span>
+    </div>
+  </div>
+  <div id="wl-main"></div>
+  {% else %}
+  <p class="lede text-muted">The watchlist is empty.</p>
+  {% endif %}
+
+  <aside class="wl-manage">
+    <p class="meta-section-title mb-1">Managing the list</p>
+    <p class="mb-0">The site is read-only; changes are made with the script in the repository, then committed. On each card, <strong>Watched</strong> and <strong>Remove</strong> copy the right command.</p>
+<pre>python3 scripts/movielog.py want "Sátántangó" --year 1994 --note "clear a Sunday"
+python3 scripts/movielog.py watched "Sátántangó" --year 1994 --rating 4.5
+python3 scripts/movielog.py unwant "Sátántangó" --year 1994
+TMDB_API_KEY=… python3 scripts/movielog.py enrich --watchlist     # directors, countries, stills</pre>
+  </aside>
+</div>
+
+<script>
+(function () {
+  var WL = [{% for f in wl %}{"title":{{ f.title | jsonify }},"year":{{ f.year | default: "" | jsonify }},"director":{{ f.director | default: "" | jsonify }},"country":{{ f.country | default: "" | jsonify }},"runtime":{{ f.runtime | default: "" | jsonify }},"added":{{ f.added | default: "" | jsonify }},"note":{{ f.note | default: "" | jsonify }},"lb":{{ f.letterboxd_url | default: "" | jsonify }},"mubi":{{ f.mubi_url | default: "" | jsonify }},"tmdb":{{ f.tmdb_id | default: "" | jsonify }},"image":{{ f.image | default: "" | jsonify }}}{% unless forloop.last %},{% endunless %}{% endfor %}];
+  if (!WL.length) return;
+  var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  var fold = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
+  var mins = function (f) { return parseInt(f.runtime, 10) || 0; };
+  var state = { q: '', len: '', group: '', sort: 'added' };
+
+  function dur(m) { if (!m) return ''; var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : m + ' min'; }
+  function added(d) { var m = /^(\d{4})-(\d{2})/.exec(d || ''); return m ? MONTHS[m[2] - 1] + ' ' + m[1] : ''; }
+
+  // stats strip
+  var total = WL.reduce(function (n, f) { return n + mins(f); }, 0);
+  var years = WL.map(function (f) { return parseInt(f.year, 10); }).filter(Boolean).sort(function (a, b) { return a - b; });
+  var since = WL.map(function (f) { return f.added; }).filter(Boolean).sort()[0] || '';
+  $('wl-stats').innerHTML =
+    '<div class="stat"><dt>To see</dt><dd>' + WL.length + '</dd></div>' +
+    '<div class="stat"><dt>Running time</dt><dd>' + Math.round(total / 60) + ' h</dd></div>' +
+    '<div class="stat"><dt>Oldest film</dt><dd>' + (years[0] || '—') + '</dd></div>' +
+    '<div class="stat"><dt>Listed since</dt><dd>' + (since.slice(0, 4) || '—') + '</dd></div>';
+
+  function passes(f) {
+    var m = mins(f);
+    if (state.len === 'short' && !(m && m < 45)) return false;
+    if (state.len === 'feature' && !(m >= 45 && m < 150)) return false;
+    if (state.len === 'long' && !(m >= 150)) return false;
+    if (state.q && fold([f.title, f.director, f.country, f.note, f.year].join(' ')).indexOf(fold(state.q)) < 0) return false;
+    return true;
+  }
+  var SORTS = {
+    'added': function (a, b) { return (b.added || '').localeCompare(a.added || '') || fold(a.title).localeCompare(fold(b.title)); },
+    'added-asc': function (a, b) { return (a.added || '').localeCompare(b.added || '') || fold(a.title).localeCompare(fold(b.title)); },
+    'year': function (a, b) { return (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0); },
+    'year-asc': function (a, b) { return (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999); },
+    'title': function (a, b) { return fold(a.title).localeCompare(fold(b.title)); },
+    'short': function (a, b) { return (mins(a) || 9999) - (mins(b) || 9999); }
+  };
+  function groupKey(f) {
+    if (state.group === 'added') return (f.added || '').slice(0, 4) || 'Undated';
+    if (state.group === 'decade') { var y = parseInt(f.year, 10); return y ? Math.floor(y / 10) * 10 + 's' : 'Unknown'; }
+    return '';
+  }
+
+  function card(f, i) {
+    var still = f.image ? '<img loading="lazy" src="' + esc(f.image) + '" alt="">' : '<span class="film-still-blank" aria-hidden="true">' + esc(f.year) + '</span>';
+    var link = f.lb || (f.tmdb ? 'https://www.themoviedb.org/movie/' + f.tmdb : '');
+    var by = [f.director.split(';')[0], f.year, f.country].filter(Boolean).map(esc).join(' · ');
+    var links = [];
+    if (f.lb) links.push('<a href="' + esc(f.lb) + '" target="_blank" rel="noopener">Letterboxd ↗</a>');
+    if (f.mubi) links.push('<a href="' + esc(f.mubi) + '" target="_blank" rel="noopener">MUBI ↗</a>');
+    if (f.tmdb) links.push('<a href="https://www.themoviedb.org/movie/' + encodeURIComponent(f.tmdb) + '" target="_blank" rel="noopener">TMDB ↗</a>');
+    return '<li class="wl-card">' +
+      (link ? '<a class="wl-still" href="' + esc(link) + '" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">' : '<span class="wl-still">') + still +
+      (mins(f) ? '<span class="wl-runtime">' + dur(mins(f)) + '</span>' : '') + (link ? '</a>' : '</span>') +
+      '<h3 class="wl-title">' + esc(f.title) + '</h3>' +
+      (by ? '<div class="wl-by">' + by + '</div>' : '') +
+      '<div class="wl-added">on the list since ' + added(f.added) + '</div>' +
+      (f.note ? '<p class="wl-note">' + esc(f.note) + '</p>' : '') +
+      '<div class="wl-foot"><span class="wl-links">' + links.join('') + '</span>' +
+      '<span class="wl-acts"><button type="button" data-cmd="watched" data-i="' + i + '" title="Copy the command that logs this film as watched">Watched</button>' +
+      '<button type="button" data-cmd="unwant" data-i="' + i + '" title="Copy the command that takes this film off the list">Remove</button></span></div></li>';
+  }
+
+  function render() {
+    document.querySelectorAll('[data-len]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.len === state.len)); });
+    var list = WL.map(function (f, i) { f._i = i; return f; }).filter(passes).sort(SORTS[state.sort]);
+    $('wl-count').innerHTML = '<strong>' + list.length + '</strong> of ' + WL.length + ' films';
+    if (!list.length) { $('wl-main').innerHTML = '<p class="py-5 text-center text-muted">Nothing matches. Clear the filter or pick another length.</p>'; return; }
+    var groups = {}, order = [];
+    list.forEach(function (f) { var k = groupKey(f); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(f); });
+    if (state.group) order.sort(function (a, b) { return state.sort.indexOf('asc') > 0 ? a.localeCompare(b) : b.localeCompare(a); });
+    $('wl-main').innerHTML = order.map(function (k) {
+      var g = groups[k], m = g.reduce(function (n, f) { return n + mins(f); }, 0);
+      return '<section class="wl-group">' + (k ? '<header><h2>' + esc(state.group === 'added' ? 'Added in ' + k : k) + '</h2><span>' + g.length + ' films' + (m ? ' · ' + dur(m) : '') + '</span></header>' : '') +
+        '<ul class="wl-grid">' + g.map(function (f) { return card(f, f._i); }).join('') + '</ul></section>';
+    }).join('');
+  }
+
+  function toast(msg) { var t = document.createElement('div'); t.className = 'wl-toast'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2800); }
+
+  $('wl-main').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cmd]'); if (!b) return;
+    var f = WL[+b.dataset.i], title = '"' + f.title.replace(/"/g, '\\"') + '"', year = f.year ? ' --year ' + f.year : '';
+    var cmd = b.dataset.cmd === 'watched'
+      ? 'python3 scripts/movielog.py watched ' + title + year + ' --rating '
+      : 'python3 scripts/movielog.py unwant ' + title + year;
+    var done = b.dataset.cmd === 'watched' ? 'Copied. Add your rating at the end, run it in the repo folder, then commit.' : 'Copied. Run it in the repo folder, then commit.';
+    (navigator.clipboard ? navigator.clipboard.writeText(cmd) : Promise.reject()).then(function () { toast(done); }, function () { window.prompt('Copy this command:', cmd); });
+  });
+  document.querySelectorAll('[data-len]').forEach(function (b) { b.addEventListener('click', function () { state.len = b.dataset.len; render(); }); });
+  var t; $('wl-q').addEventListener('input', function (e) { clearTimeout(t); t = setTimeout(function () { state.q = e.target.value.trim(); render(); }, 150); });
+  $('wl-group').addEventListener('change', function (e) { state.group = e.target.value; render(); });
+  $('wl-sort').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+  render();
+})();
+</script>
