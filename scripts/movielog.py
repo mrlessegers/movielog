@@ -110,23 +110,51 @@ def write_csv(path, rows, fields):
         w.writerows(rows)
 
 
+# Same film, different title on MUBI and Letterboxd (keys are loose() forms)
+ALIASES = {
+    "my life in pink": "ma vie en rose",
+    "saute ma ville": "blow up my town",
+    "film as subversive art amos vogel and cinema 16": "film as a subversive art amos vogel and cinema 16",
+    "anna s engagement": "anna s engagements",
+}
+
+
+def loose(title):
+    """A looser title key: drops brackets, leading articles and British spellings."""
+    t = re.sub(r"\(.*?\)|\[.*?\]", " ", title or "")
+    t = norm(t)
+    t = re.sub(r"\bcolours?\b", lambda m: m.group(0).replace("ou", "o"), t)
+    t = re.sub(r"^(the|a|an) ", "", t).strip()
+    return ALIASES.get(t, t)
+
+
+def _year_ok(row_year, year, slack):
+    try:
+        return abs(int(row_year) - int(year)) <= slack
+    except ValueError:
+        return False
+
+
 def find(rows, title, year, title_key="title", year_key="date"):
-    """Find a row by normalised title and year (year may differ by 1 between services)."""
+    """Find a row by title and year (year may differ by 1 between services)."""
     n = norm(title)
     candidates = [r for r in rows if norm(r[title_key]) == n]
     if not candidates:
-        return None
+        # looser match, but then the year must agree (within 1)
+        if not year:
+            return None
+        lk = loose(title)
+        candidates = [r for r in rows if lk and loose(r[title_key]) == lk and _year_ok(r[year_key], year, 1)]
+        if not candidates:
+            return None
     if not year:
         return candidates[0] if len(candidates) == 1 else None
     exact = [r for r in candidates if r[year_key] == str(year)]
     if exact:
         return exact[0]
     for r in candidates:
-        try:
-            if abs(int(r[year_key]) - int(year)) <= 1:
-                return r
-        except ValueError:
-            pass
+        if _year_ok(r[year_key], year, 1):
+            return r
     return None
 
 
@@ -287,10 +315,17 @@ def cmd_import_letterboxd(args):
         return {"title": r["Name"], "date": r["Year"], "letterboxd_url": r.get("Letterboxd URI", ""),
                 "source": "Letterboxd"}
 
+    # films with a real watch date in the diary or reviews
+    dated = {(norm(r["Name"]), r["Year"]) for n in ("diary.csv", "reviews.csv") for r in rows(n)
+             if r.get("Watched Date")}
+
     # watched.csv: every film marked watched; Date is when it was logged
     for r in rows("watched.csv"):
         rec = base(r)
-        rec["watched"] = r["Date"]
+        # Date here is when the film was logged, not watched: use it only for films new to the log
+        # that have no diary date
+        if not store_has(store, rec) and (norm(r["Name"]), r["Year"]) not in dated:
+            rec["watched"] = r["Date"]
         counts[store.upsert_movie(rec, prefer_title=True)] += 1
     # ratings.csv: current rating per film
     for r in rows("ratings.csv"):
