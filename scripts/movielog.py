@@ -30,6 +30,7 @@ import re
 import sys
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -998,7 +999,6 @@ def _mubi_fill(store, todo, fill, minutes):
     """Look films up on MUBI one at a time, politely: about one request a second, and on HTTP 429
     (too many requests) wait as long as MUBI asks (or 30 s, doubling) and try the same film again.
     Stops after `minutes`, saving as it goes, so a later run carries on where this one stopped."""
-    import urllib.error
     deadline = time.monotonic() + minutes * 60
     delay, strikes, done, left = 1.0, 0, 0, [t for t in todo if not t[0]["runtime"]]
     print(f"  MUBI: {len(left)} films to look up (stopping after {minutes} min)")
@@ -1104,7 +1104,6 @@ MUBI_HEADERS = {"Client": "web", "Client-Country": "US", "Accept": "application/
 def _mubi_search(title):
     """Films from MUBI's public search (the one its website uses), as plain dicts."""
     q = urllib.parse.urlencode({"query": title, "page": 1, "per_page": 24})
-    import urllib.error
     for attempt in range(5):
         try:
             d = _http_json(f"https://api.mubi.com/v4/search/films?{q}", headers=MUBI_HEADERS, timeout=20)
