@@ -2,7 +2,7 @@
 
 A personal film log built with [CollectionBuilder-GH](https://collectionbuilder.github.io/) and published on GitHub Pages at <https://mrlessegers.github.io/movielog/>.
 
-- `_data/movies.csv`: every film watched (the collection). One row per film.
+- `_data/movies.csv`: every film watched (the collection). One row per film: `watched` is the latest viewing and `earlier_watches` lists any other viewing dates (newest first, separated by `;`).
 - `_data/watchlist.csv`: films to watch, shown on the Watchlist page.
 - `imports/`: raw exports from MUBI and Letterboxd, kept for reference (not published).
 - `scripts/movielog.py`: command-line tool that edits the two CSVs. Python 3, no extra packages.
@@ -15,7 +15,8 @@ Run these from the repo root, then commit and push. GitHub Pages rebuilds the si
 # add to the watchlist
 python3 scripts/movielog.py want "Sátántangó" --year 1994 --director "Béla Tarr" --note "clear a Sunday"
 
-# log a film as watched (also removes it from the watchlist)
+# log a film as watched (also removes it from the watchlist).
+# Logging a film that is already in the log with a new --date records a rewatch and keeps the old date.
 python3 scripts/movielog.py watched "Sátántangó" --year 1994 --rating 4.5 --review "..." 
 #   --date YYYY-MM-DD (default today), --tags "cinema; rewatch", --director, --country
 

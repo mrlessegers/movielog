@@ -41,7 +41,7 @@ WATCHLIST = os.path.join(ROOT, "_data", "watchlist.csv")
 MOVIE_FIELDS = [
     "objectid", "title", "creator", "date", "location", "rating", "stars",
     "watched", "rated_on", "review", "subject", "format", "filename",
-    "mubi_url", "mubi_id", "letterboxd_url", "tmdb_id", "source", "runtime",
+    "mubi_url", "mubi_id", "letterboxd_url", "tmdb_id", "source", "runtime", "earlier_watches",
 ]
 MUBI_STILL = "https://images.mubicdn.net/images/film/{}/image-w1280.jpg?size=800x"
 
@@ -179,6 +179,14 @@ def finalize(row):
     return row
 
 
+def add_watch(row, date):
+    """Record a viewing: "watched" holds the latest, "earlier_watches" every other date (newest first)."""
+    dates = {d for d in split_multi(row["earlier_watches"]) + [row["watched"], date or ""] if d}
+    dates = sorted(dates, reverse=True)
+    row["watched"] = dates[0] if dates else ""
+    row["earlier_watches"] = join_multi(dates[1:])
+
+
 def unique_id(rows, title, year):
     base = slug(title, year)
     ids = {r["objectid"] for r in rows}
@@ -201,7 +209,7 @@ class Store:
         write_csv(MOVIES, self.movies, MOVIE_FIELDS)
         write_csv(WATCHLIST, self.watchlist, WATCH_FIELDS)
 
-    def upsert_movie(self, rec, prefer_title=False):
+    def upsert_movie(self, rec, prefer_title=False, rewatch=False):
         """Merge a watched film into the collection. Returns 'added' or 'merged'."""
         row = find(self.movies, rec["title"], rec.get("date"))
         if row is None:
@@ -223,8 +231,11 @@ class Store:
         ):
             row["rating"] = str(rec["rating"])
             row["rated_on"] = rec.get("rated_on") or row["rated_on"]
-        # keep the most recent watch date
-        if rec.get("watched") and rec["watched"] > row["watched"]:
+        # a film logged again by hand is a rewatch: keep both dates. Imports (MUBI rating dates and
+        # the like) only move "watched" forward, so re-running them never invents a viewing.
+        if rewatch:
+            add_watch(row, rec.get("watched"))
+        elif rec.get("watched") and rec["watched"] > row["watched"]:
             row["watched"] = rec["watched"]
         # keep every distinct review
         new_review = (rec.get("review") or "").strip()
@@ -581,7 +592,7 @@ def cmd_watched(args):
            "rated_on": args.date, "watched": args.date, "review": args.review or "",
            "subject": args.tags or "", "letterboxd_url": args.url or (wl["letterboxd_url"] if wl else ""),
            "source": "movielog"}
-    status = store.upsert_movie(rec, prefer_title=True)
+    status = store.upsert_movie(rec, prefer_title=True, rewatch=True)
     row = find(store.movies, args.title, year)
     if row is not None:
         runtime = _minutes(args.runtime) or (wl["runtime"] if wl else "")
