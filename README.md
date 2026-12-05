@@ -26,6 +26,11 @@ python3 scripts/movielog.py unwant "Sátántangó"
 # fill in directors, countries, running times and stills for the watchlist (free TMDB key)
 TMDB_API_KEY=... python3 scripts/movielog.py enrich --watchlist
 
+# find MUBI ids (TMDB too with a key) for log films that have none, by title, year and director;
+# sure matches get a still and running time, the rest are listed for checking by hand.
+# On GitHub: Actions > "Match films without ids" > Run workflow.
+python3 scripts/movielog.py match --source "Film log 2016" --report imports/unmatched-films.csv
+
 python3 scripts/movielog.py stats
 ```
 

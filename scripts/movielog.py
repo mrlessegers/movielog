@@ -1087,6 +1087,151 @@ def cmd_runtimes(args):
             f.write(f"Filled: {json.dumps(how)}\nMissing ({len(lines)}):\n" + "".join(l + "\n" for l in lines))
 
 
+# ---------- matching films that have no id yet ----------
+MUBI_HEADERS = {"Client": "web", "Client-Country": "US", "Accept": "application/json"}
+
+
+def _mubi_search(title):
+    """Films from MUBI's public search (the one its website uses), as plain dicts."""
+    q = urllib.parse.urlencode({"query": title, "page": 1, "per_page": 24})
+    import urllib.error
+    for attempt in range(5):
+        try:
+            d = _http_json(f"https://api.mubi.com/v4/search/films?{q}", headers=MUBI_HEADERS, timeout=20)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or attempt == 4:
+                raise
+            ra = e.headers.get("Retry-After", "")
+            wait = int(ra) if ra.isdigit() else 30 * 2 ** attempt
+            print(f"  MUBI: too many requests, waiting {wait} s")
+            time.sleep(wait)
+    films = d.get("films") if isinstance(d, dict) else d
+    if films is None:
+        raise ValueError(f"unexpected MUBI search answer (keys: {', '.join(d)[:200]})")
+    out = []
+    for f in films:
+        f = f.get("film", f)
+        out.append({"id": str(f.get("id") or ""), "title": f.get("title") or "",
+                    "original_title": f.get("original_title") or "", "year": str(f.get("year") or ""),
+                    "directors": [x.get("name", "") for x in (f.get("directors") or []) if isinstance(x, dict)],
+                    "runtime": f.get("duration") or "", "url": f.get("web_url") or (
+                        f"https://mubi.com/films/{f['slug']}" if f.get("slug") else "")})
+    return out
+
+
+def _tmdb_search(key, title, year):
+    out = []
+    for params in ({"query": title, "year": year} if year else None, {"query": title}):
+        if not params:
+            continue
+        for r in tmdb("search/movie", key, **params).get("results") or []:
+            if any(o["id"] == str(r["id"]) for o in out):
+                continue
+            out.append({"id": str(r["id"]), "title": r.get("title") or "", "original_title": r.get("original_title") or "",
+                        "year": (r.get("release_date") or "")[:4], "directors": None, "runtime": "",
+                        "url": f"https://www.themoviedb.org/movie/{r['id']}"})
+    return out
+
+
+def _judge(row, cands, directors_of=None):
+    """Split search results into (sure, unsure). Sure: same title (or original title), year within 1 and,
+    where both sides name directors, a shared director. Unsure: right director and year, other title."""
+    years = lambda c: abs(int(c["year"]) - int(row["date"])) if c["year"].isdigit() and row["date"].isdigit() else 99
+    want = {norm(row["title"]), loose(row["title"]), _compact(row["title"])}
+    ours = split_multi(row["creator"])
+    sure, unsure = [], []
+    for c in cands:
+        if years(c) > 1:
+            continue
+        names = {norm(c["title"]), norm(c["original_title"]), loose(c["title"]), loose(c["original_title"]),
+                 _compact(c["title"]), _compact(c["original_title"])} - {""}
+        dirs = c["directors"]
+        if dirs is None and directors_of and ours:
+            dirs = c["directors"] = directors_of(c)
+        same_dir = bool(ours and dirs and _same_director(ours, dirs))
+        if want & names and (same_dir or not ours or not dirs):
+            sure.append(c)
+        elif same_dir:
+            unsure.append(c)
+    return sure, unsure
+
+
+def cmd_match(args):
+    """Find MUBI (or, with TMDB_API_KEY, TMDB) ids for log films that have neither, by title, year and
+    director. Sure matches get the id (and with it a MUBI still) and the running time MUBI gives;
+    anything less certain is only reported, never written."""
+    store = Store()
+    todo = [m for m in store.movies if not m["mubi_id"] and not m["tmdb_id"]
+            and (not args.source or args.source in split_multi(m["source"]))]
+    if args.limit:
+        todo = todo[: args.limit]
+    key = os.environ.get("TMDB_API_KEY")
+    print(f"Films without a MUBI or TMDB id: {len(todo)}." + ("" if key else " (TMDB skipped: no TMDB_API_KEY)"))
+    report, found = [], {"MUBI": 0, "TMDB": 0}
+
+    def tmdb_dirs(c):
+        try:
+            crew = tmdb(f"movie/{c['id']}/credits", key).get("crew") or []
+            return [x["name"] for x in crew if x.get("job") == "Director"]
+        except Exception:
+            return []
+
+    mubi_ok, mubi_fails = 0, 0
+    for n, m in enumerate(todo, 1):
+        where, sure, unsure = "", [], []
+        try:
+            res = _mubi_search(m["title"])
+            sure, unsure = _judge(m, res)
+            where = "MUBI"
+            mubi_ok += 1
+        except Exception as e:
+            mubi_fails += 1
+            print(f"  MUBI search failed for {m['title']}: {type(e).__name__} {e}")
+            if mubi_fails >= 5 and not mubi_ok and not key:
+                sys.exit("MUBI search failed 5 times in a row; stopping without changes.")
+        if len(sure) != 1 and key:
+            try:
+                t_sure, t_unsure = _judge(m, _tmdb_search(key, m["title"], m["date"]), tmdb_dirs)
+                if len(t_sure) == 1 or not sure:
+                    sure, where = t_sure, "TMDB"
+                unsure += t_unsure
+            except Exception as e:
+                print(f"  TMDB search failed for {m['title']}: {type(e).__name__} {e}")
+        if len(sure) == 1:
+            c = sure[0]
+            if where == "MUBI":
+                m["mubi_id"], m["mubi_url"] = c["id"], c["url"] or m["mubi_url"]
+                if c["runtime"] and not m["runtime"]:
+                    m["runtime"] = str(int(c["runtime"]))
+            else:
+                m["tmdb_id"] = c["id"]
+            found[where] += 1
+            if args.verbose:
+                print(f"  {m['title']} ({m['date']}) -> {where} {c['title']} ({c['year']}) {c['url']}")
+        else:
+            why = "several equally good matches" if len(sure) > 1 else ("possible match, title differs" if unsure else "no match")
+            for c in (sure or unsure)[:3] or [None]:
+                report.append([m["objectid"], m["title"], m["date"], m["creator"], why] +
+                              ([c["title"], c["year"], "; ".join(c["directors"] or []), c["url"]] if c else ["", "", "", ""]))
+        if n % 25 == 0:
+            store.save()
+            print(f"  {n}/{len(todo)}")
+        time.sleep(args.delay)
+    store.save()
+    unsure_films = len({r[0] for r in report})
+    print(f"Matched {found['MUBI']} on MUBI and {found['TMDB']} on TMDB. Not matched: {unsure_films}.")
+    if args.report:
+        with open(args.report, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["objectid", "title", "year", "director", "why", "candidate_title", "candidate_year",
+                        "candidate_director", "candidate_url"])
+            w.writerows(report)
+        print(f"Unmatched films and possible matches: {args.report}")
+    for r in report:
+        print("  unmatched: " + " | ".join(x for x in r[1:] if x))
+
+
 def cmd_export_letterboxd(args):
     """Write a CSV in Letterboxd's import format (to bring MUBI history into Letterboxd)."""
     store = Store()
@@ -1290,6 +1435,14 @@ def main():
     s.add_argument("--report", help="also write the films still missing a running time to this file")
     s.add_argument("-v", "--verbose", action="store_true")
     s.set_defaults(func=cmd_runtimes)
+
+    s = sub.add_parser("match", help="find MUBI/TMDB ids for log films that have none (title, year, director)")
+    s.add_argument("--source", help='only films with this source, e.g. "Film log 2016"')
+    s.add_argument("--limit", type=int, default=0)
+    s.add_argument("--delay", type=float, default=1.0, help="seconds between films (default 1)")
+    s.add_argument("--report", help="write unmatched films and possible matches to this CSV")
+    s.add_argument("-v", "--verbose", action="store_true")
+    s.set_defaults(func=cmd_match)
 
     s = sub.add_parser("export-letterboxd", help="write a Letterboxd import CSV")
     s.add_argument("out")
