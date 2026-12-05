@@ -179,6 +179,12 @@ def finalize(row):
     return row
 
 
+def logged_on(value):
+    """Tidy a "logged on" list (the source column): known services get their usual spelling."""
+    known = {"mubi": "MUBI", "letterboxd": "Letterboxd"}
+    return join_multi(known.get(v.casefold(), v) for v in split_multi(value))
+
+
 def add_watch(row, date):
     """Record a viewing: "watched" holds the latest, "earlier_watches" every other date (newest first)."""
     dates = {d for d in split_multi(row["earlier_watches"]) + [row["watched"], date or ""] if d}
@@ -591,7 +597,7 @@ def cmd_watched(args):
            "location": args.country or (wl["country"] if wl else ""), "tmdb_id": wl["tmdb_id"] if wl else "", "rating": args.rating if args.rating is not None else "",
            "rated_on": args.date, "watched": args.date, "review": args.review or "",
            "subject": args.tags or "", "letterboxd_url": args.url or (wl["letterboxd_url"] if wl else ""),
-           "source": "movielog"}
+           "source": logged_on(args.logged_on) or "movielog"}
     status = store.upsert_movie(rec, prefer_title=True, rewatch=True)
     row = find(store.movies, args.title, year)
     if row is not None:
@@ -630,7 +636,7 @@ def cmd_set_image(args):
 # edit flag -> column, per file. An empty value ("") clears the field.
 EDIT_LOG = {"set_title": "title", "set_year": "date", "director": "creator", "country": "location",
             "rating": "rating", "watched": "watched", "review": "review", "tags": "subject",
-            "url": "letterboxd_url", "image": "filename", "runtime": "runtime"}
+            "url": "letterboxd_url", "image": "filename", "runtime": "runtime", "logged_on": "source"}
 EDIT_WATCH = {"set_title": "title", "set_year": "year", "director": "director", "country": "country",
               "runtime": "runtime", "note": "note", "url": "letterboxd_url", "image": "image"}
 
@@ -667,6 +673,10 @@ def cmd_edit(args):
             row["rated_on"] = dt.date.today().isoformat()
     if given.get("runtime"):
         given["runtime"] = _minutes(given["runtime"])
+    if "logged_on" in given:
+        given["logged_on"] = logged_on(given["logged_on"])
+        if not given["logged_on"]:
+            sys.exit("--logged-on can't be empty: say where the film was logged, e.g. MUBI or \"Film log 2016\".")
     if given.get("watched") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", given["watched"]):
         sys.exit("--watched must be YYYY-MM-DD.")
     for k, v in given.items():
@@ -1397,6 +1407,8 @@ def main():
     s.add_argument("--url")
     s.add_argument("--image", help="URL of a still or poster (replaces any other picture)")
     s.add_argument("--runtime", help="running time in minutes")
+    s.add_argument("--logged-on", dest="logged_on",
+                   help='where you logged it, ";"-separated: MUBI, Letterboxd or any other name (default movielog)')
     s.set_defaults(func=cmd_watched)
 
     s = sub.add_parser("edit", help="change a film's details (log by default, --watchlist for the list)")
@@ -1409,6 +1421,7 @@ def main():
     for name in ("director", "country", "rating", "review", "tags", "url", "image", "note", "runtime"):
         s.add_argument("--" + name)
     s.add_argument("--watched", help="date watched, YYYY-MM-DD (log)")
+    s.add_argument("--logged-on", dest="logged_on", help='where it was logged, replacing the current list, e.g. "MUBI; Letterboxd" (log)')
     s.set_defaults(func=cmd_edit)
 
     s = sub.add_parser("set-image", help="give a film (log first, then watchlist) a picture by URL")

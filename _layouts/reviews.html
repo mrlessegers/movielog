@@ -102,7 +102,7 @@ layout: default
         </select>
         <label for="rv-src" class="form-label">Logged on</label>
         <select id="rv-src" class="form-select form-select-sm">
-          <option value="">MUBI &amp; Letterboxd</option><option value="MUBI">MUBI</option><option value="Letterboxd">Letterboxd</option>
+          <option value="">Anywhere</option><option value="MUBI">MUBI</option><option value="Letterboxd">Letterboxd</option><option value="elsewhere">Elsewhere</option>
         </select>
 
         <h2><label for="rv-jump">Jump to</label></h2>
@@ -144,7 +144,7 @@ layout: default
     state.unit = units.indexOf(p.get('unit')) >= 0 ? p.get('unit') : units[0];
     if (p.get('order') === 'asc') state.desc = false;
     state.q = p.get('q') || ''; state.min = parseFloat(p.get('min')) || 0;
-    state.src = ['MUBI', 'Letterboxd'].indexOf(p.get('src')) >= 0 ? p.get('src') : '';
+    state.src = ['MUBI', 'Letterboxd', 'elsewhere'].indexOf(p.get('src')) >= 0 ? p.get('src') : '';
   }
   function writeUrl() {
     var p = new URLSearchParams();
@@ -182,7 +182,7 @@ layout: default
       if (state.kind === 'note' && f.words >= ESSAY) return false;
     }
     if (state.min && !(parseFloat(f.rating) >= state.min)) return false;
-    if (state.src && f.source.indexOf(state.src) < 0) return false;
+    if (state.src === 'elsewhere' ? /MUBI|Letterboxd/.test(f.source) : state.src && f.source.indexOf(state.src) < 0) return false;
     if (state.q && f.hay.indexOf(fold(state.q)) < 0) return false;
     return true;
   }
@@ -212,7 +212,7 @@ layout: default
   function byline(f) { return [String(f.creator || '').split(';')[0], f.year, f.country].filter(Boolean).map(esc).join(' · '); }
   function reviewed(f) {
     var short = f.words < 40, ex = R.excerpt(f.review, EXCERPT), url = ITEM + encodeURIComponent(f.id);
-    var src = f.source.split(';').map(function (s) { s = s.trim(); return s ? '<span class="status ' + (/mubi/i.test(s) ? 'status-m' : 'status-l') + '">' + esc(s) + '</span>' : ''; }).join('');
+    var src = f.source.split(';').map(function (s) { s = s.trim(); return s ? '<span class="status ' + (/mubi/i.test(s) ? 'status-m' : /letterboxd/i.test(s) ? 'status-l' : 'status-gold') + '">' + esc(s) + '</span>' : ''; }).join('');
     return '<li class="rv-item' + (short ? ' is-short' : '') + '" data-id="' + esc(f.id) + '">' +
       '<a class="rv-still" href="' + url + '" tabindex="-1" aria-hidden="true">' + still(f) + '</a>' +
       '<article><h4 class="rv-title"><a href="' + url + '">' + esc(f.title) + '</a></h4>' +
