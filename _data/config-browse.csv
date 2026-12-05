@@ -4,3 +4,4 @@ date,Year,,,Year
 stars,Rating,,,Rating
 watched,Watched,,,Date watched
 location,,true
+subject,Tags,,true

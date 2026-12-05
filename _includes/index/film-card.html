@@ -1,0 +1,13 @@
+{%- assign f = include.film -%}
+<li>
+  <a class="film-card" href="{{ '/item.html?id=' | append: f.objectid | relative_url }}">
+    {%- if f.format contains 'image' -%}
+    <img class="film-still" loading="lazy" src="{{ f.filename | replace: 'size=800x', 'size=400x' }}" alt="">
+    {%- else -%}
+    <span class="film-still film-still-blank" aria-hidden="true">{{ f.date }}</span>
+    {%- endif -%}
+    <span class="d-block film-card-title">{{ f.title }}</span>
+    <span class="d-block film-card-by">{{ f.creator | split: ';' | first }}{% if f.date %} &middot; {{ f.date }}{% endif %}</span>
+    <span class="d-block film-card-meta">{% if f.stars %}<span class="stars" aria-label="{{ f.rating }} stars">{{ f.stars }}</span> &middot; {% endif %}seen {{ f.watched }}</span>
+  </a>
+</li>

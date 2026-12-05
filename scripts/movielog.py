@@ -234,6 +234,64 @@ class Store:
         return status
 
 
+# ---------- title casing (MUBI exports titles in capitals) ----------
+
+_MINOR = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "nor", "of", "on", "or",
+          "over", "the", "to", "up", "with", "vs", "vs.", "via", "per",
+          "de", "la", "le", "les", "du", "des", "el", "los", "las", "di", "da", "del", "della", "y", "et",
+          "und", "der", "die", "das", "von", "van", "en", "sa", "ng", "na", "o", "e"}
+_UPPER = {"USA", "UK", "TV", "DJ", "FBI", "CIA", "NYC", "AI", "MV", "JLG", "XXY", "NBI", "AVP", "WR", "LSD",
+          "SOS", "OK", "CEO", "BC", "NY", "DVD", "VHS", "MMS", "3D", "2D", "UFO", "CTE", "SABU", "S.O.N.S."}
+_NOT_ROMAN = {"DI", "MI", "LI", "MIX", "DID", "MID", "DIM", "CIVIL", "LIVID", "MILD", "MIMIC", "DILL", "VIC",
+              "LIV", "MIC", "VIM", "CID", "DC", "CD", "MD", "MC", "CC", "XL", "LID", "DIX"}
+_ROMAN = re.compile(r"^(?=[MDCLXVI])M*(C[MD]|D?C{0,3})(X[CL]|L?X{0,3})(I[XV]|V?I{0,3})$")
+
+
+def _cap(word):
+    """Capitalise one word, handling hyphens, slashes and French/Italian elision (L'atalante -> L'Atalante)."""
+    def one(part):
+        m = re.match(r"^([^\w]*)(\w)(.*)$", part, re.UNICODE)
+        if not m:
+            return part
+        head, first, rest = m.groups()
+        el = re.match(r"^(['’])(\w)(.*)$", rest)
+        if first.lower() in ("l", "d") and el:          # l'eclisse, d'or
+            return head + first.upper() + el.group(1) + el.group(2).upper() + el.group(3)
+        return head + first.upper() + rest
+    return "-".join("/".join(one(p) for p in h.split("/")) for h in word.split("-"))
+
+
+def smart_title(title):
+    """Title-case a title that is entirely in capitals; leave anything else alone."""
+    if not title or title != title.upper() or not re.search(r"[A-Z]{2}", title):
+        return title
+    words = title.split(" ")
+    out = []
+    for i, w in enumerate(words):
+        core = re.sub(r"^[^\w.]+|[^\w.]+$", "", w)
+        if core in _UPPER or all(c in _UPPER for c in core.split("/")) or re.fullmatch(r"(?:[A-Z]\.){2,}[A-Z]?\.?", core) or (
+                _ROMAN.match(core) and len(core) > 1 and core not in _NOT_ROMAN):
+            out.append(w)
+            continue
+        lw = w.lower()
+        if re.fullmatch(r"\W*\d+(st|nd|rd|th|s)?\W*", lw):     # 5th, 1970s
+            out.append(lw)
+            continue
+        if re.search(r"\d", core) and re.search(r"[a-z]", lw):   # 3D, 2046
+            out.append(w)
+            continue
+        prev = words[i - 1] if i else ""
+        starts_clause = i == 0 or prev.endswith((":", "-", "—", "!", "?", ".", "(", "[")) or w.startswith(("(", "["))
+        if not starts_clause and i != len(words) - 1 and re.sub(r"[^\w.]", "", lw) in _MINOR:
+            out.append(lw)
+            continue
+        if i and re.match(r"^d['’]\w", lw):                       # Âge d'Or
+            out.append("d" + lw[1] + _cap(lw[2:]))
+            continue
+        out.append(_cap(lw))
+    return " ".join(out)
+
+
 # ---------- commands ----------
 
 def cmd_import_mubi(args):
@@ -506,6 +564,21 @@ def cmd_export_letterboxd(args):
     print(f"Wrote {len(rows)} films to {args.out}. Import at https://letterboxd.com/import/")
 
 
+def cmd_fix_titles(args):
+    """Title-case films whose titles are entirely in capitals (as MUBI exports them)."""
+    store = Store()
+    changed = 0
+    for m in store.movies:
+        new = smart_title(m["title"])
+        if new != m["title"]:
+            if args.verbose:
+                print(f"  {m['title']}  ->  {new}")
+            m["title"] = new
+            changed += 1
+    store.save()
+    print(f"Retitled {changed} films.")
+
+
 def cmd_stats(args):
     store = Store()
     ms = store.movies
@@ -577,6 +650,10 @@ def main():
     s.add_argument("--include-letterboxd", action="store_true",
                    help="also include films that came from Letterboxd")
     s.set_defaults(func=cmd_export_letterboxd)
+
+    s = sub.add_parser("fix-titles", help="title-case titles that are entirely in capitals")
+    s.add_argument("-v", "--verbose", action="store_true")
+    s.set_defaults(func=cmd_fix_titles)
 
     s = sub.add_parser("stats", help="print a summary")
     s.set_defaults(func=cmd_stats)

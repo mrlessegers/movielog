@@ -6,23 +6,21 @@ custom-foot: js/browse-js.html
 
 {{ content }}
 
-<div class="row mb-3 justify-content-center">
-    <div class="col-md-8 text-center">
-        <form role="search" id="browseFilter" onsubmit="submitFilter(); return false;">
-            <div class="input-group input-group-lg">
-                <input type="text" class="form-control" id="filterTextBox" placeholder="Filter ... " aria-label="Search"> 
-                <button class="btn btn-success" type="submit" title="Filter items" id="filterButton" >Search</button>
-                <button class="btn btn-outline-secondary filter" onclick="resetFilter(); return false;" data-filter="">Reset</button>
-            </div>
-        </form>
-        <div class="h2" id="numberOf"></div>
-    </div>
-    <div class="col-md-2">
+<div class="browse-toolbar">
+    <form role="search" id="browseFilter" class="browse-search" onsubmit="submitFilter(); return false;">
+        <div class="input-group">
+            <input type="text" class="form-control" id="filterTextBox" placeholder="Filter by title, director, country, tag, year…" aria-label="Filter films">
+            <button class="btn btn-primary" type="submit" title="Filter films" id="filterButton">Filter</button>
+            <button class="btn btn-outline-secondary filter" onclick="resetFilter(); return false;" data-filter="">Reset</button>
+        </div>
+    </form>
+    <div class="browse-meta">
+        <div class="browse-count" id="numberOf" aria-live="polite"></div>
         <div class="dropdown">
-            <button class="btn btn-secondary mt-1 dropdown-toggle" type="button" id="browseSortButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                Sort by <span id="sortFilter">Random</span>
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="browseSortButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                Sort: <span id="sortFilter">Random</span>
             </button>
-            <div class="dropdown-menu browse-sort-menu" aria-labelledby="browseSortButton">
+            <div class="dropdown-menu dropdown-menu-end browse-sort-menu" aria-labelledby="browseSortButton">
                 <button class="dropdown-item browse-sort-item active" data-filter="random">Random</button>
                 <button class="dropdown-item browse-sort-item" data-filter="title">Title</button>
                 {% assign sort_options = site.data.config-browse | where_exp: 'i','i.sort_name != nil' %}
@@ -38,4 +36,4 @@ custom-foot: js/browse-js.html
     <div class="spinner-border text-dark" role="status"><span class="visually-hidden">Loading...</span></div>
 </div>
 
-<div class="row" id="browseItems"></div>
+<ul class="film-grid" id="browseItems"></ul>

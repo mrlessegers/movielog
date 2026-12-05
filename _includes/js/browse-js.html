@@ -15,88 +15,24 @@ var items = [
     { "title":{{ i.title | strip | jsonify }}, "format":{% if i.format %}{{ i.format | jsonify }}{% else %}""{% endif %}, {% for f in fields %}{% if i[f.field] %}{{ f.field | jsonify }}:{{ i[f.field] | strip | jsonify }},{% endif %}{% endfor %} {% if i.youtubeid %} "youtube": {{ i.youtubeid | jsonify }}, {% endif %}{% if  i.filename contains '/' %}"filename": "{{ i.filename }}" {% else %}"filename":"{{ '/objects/' | relative_url | append: i.filename }}"{% endif %}, "link": "{% if i.parentid %}{{ i.parentid }}#{{ i.objectid }}{% else %}{{ i.objectid }}{% endif %}", "id":{{ i.objectid | jsonify }} }{% unless forloop.last %},{% endunless %}{% endfor %}
 ];
 
-/* function to create cards for each item */ 
+/* function to create cards for each item (film-card style, see _sass/_custom.scss) */
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 function makeCard(obj) {
-    // find item link
     var itemHref = "{{ '/item.html' | relative_url | append: '?id=' }}" + obj.link;
-    // find images
-    var imgSrc, thumbSrc;
-    // add images or thumb for objects based on format
-    if(obj.youtube) {
-        imgSrc = 'https://img.youtube.com/vi/' + obj.youtube + '/hqdefault.jpg';
-    } else if (obj.format.includes("image")) {
-        imgSrc = obj.filename;
-    } else if (obj.format.includes("audio")) {
-        thumbSrc = '{{ "/assets/lib/icons/" | relative_url }}{{ icons.icon-audio }}.svg';
-    } else if (obj.format.includes("video")) {
-        thumbSrc = '{{ "/assets/lib/icons/" | relative_url }}{{ icons.icon-video }}.svg';  
-    } else if (obj.format.includes("pdf")) {
-        thumbSrc = '{{ "/assets/lib/icons/" | relative_url }}{{ icons.icon-pdf }}.svg';
-    } else if (obj.format.includes("record")) {
-        thumbSrc = '{{ "/assets/lib/icons/" | relative_url }}{{ icons.icon-record }}.svg';
-    } else if (obj.format.includes("compound")) {
-        thumbSrc = '{{ "/assets/lib/icons/" | relative_url }}{{ icons.icon-compound-object }}.svg';
-    } else if (obj.format.includes("multiple")) {
-        thumbSrc = '{{ "/assets/lib/icons/" | relative_url }}{{ icons.icon-multiple }}.svg';
-    } else {
-        thumbSrc = '{{ "/assets/lib/icons/" | relative_url }}{{ icons.icon-default }}.svg';
-    }  
-    // start card
-    var card = '<div class="item col-lg-4 col-md-6 col-sm-12 mb-2"><div class="card">';
-    // top image for photos
-    if(imgSrc) {
-        card += '<a href="' + itemHref + '"> <img class="card-img-top lazyload" data-src="' + imgSrc + '" alt="Image of ' + obj.title + '"></a>';
+    var still = obj.format.includes("image")
+        ? '<img class="film-still lazyload" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 9%27%3E%3C/svg%3E" data-src="' + esc(obj.filename.replace('size=800x', 'size=400x')) + '" alt="">'
+        : '<span class="film-still film-still-blank" aria-hidden="true">' + esc(obj.date || '') + '</span>';
+    var director = (obj.creator || '').split(';')[0].trim();
+    var card = '<li><a class="film-card" href="' + itemHref + '">' + still +
+        '<span class="d-block film-card-title">' + esc(obj.title) + '</span>' +
+        '<span class="d-block film-card-by">' + esc([director, obj.date].filter(Boolean).join(' · ')) + '</span>' +
+        '<span class="d-block film-card-meta">' + (obj.stars ? '<span class="stars">' + esc(obj.stars) + '</span> · ' : '') + (obj.watched ? 'seen ' + esc(obj.watched) : '') + '</span></a>';
+    if (obj.location) {
+        card += '<div class="mt-2">' + obj.location.split(';').filter(function (c) { return c.trim(); }).map(function (c) {
+            return '<a class="tag" href="{{ page.url | relative_url }}#' + encodeURIComponent(c.trim()) + '">' + esc(c.trim()) + '</a>';
+        }).join('') + '</div>';
     }
-    // title
-    card += '<div class="card-body text-center"> <h3 class="card-title h4"><a href="' + itemHref + '" class="text-dark">' + obj.title + '</a></h3>';
-    // thumb for non-photo items
-    if(thumbSrc){
-        card += '<p><a href="' + itemHref + '"><img class="lazyload w-50" data-src="' + thumbSrc + '" alt="Image of ' + obj.title + '"></a></p>';
-    }
-    // other fields
-    card += '<p class="card-text">';
-    {% for f in fields %}{% unless f.hidden == 'true' %}
-    if(obj[{{ f.field | jsonify }}]){
-    {% if f.display_name %}card += '<strong>{{ f.display_name }}:</strong> ';{% endif %}
-    {% if f.btn == 'true' %}
-    var btns = obj[{{ f.field | jsonify }}].split(";");
-    for (var i = 0, len = btns.length; i < len; i++) {
-      if(btns[i] != "") {
-        card += '<a class="btn btn-sm btn-secondary m-1 text-wrap" href="{{ page.url | relative_url }}#' + encodeURIComponent(btns[i].trim()) + '">' + btns[i].trim() + '</a>';
-      }
-    }
-    {% else %}
-    card += obj[{{ f.field | jsonify }}];
-    {% endif %}
-    {% unless forloop.last %}card += '<br>';{% endunless %}
-    }
-    {% endunless %}{% endfor %}
-    card += '</p>';
-    // media type
-    if(obj.format != "") {
-        card += '<p class="card-text"><small><a class="btn btn-sm btn-outline-secondary" href="{{ page.url | relative_url }}#' + encodeURIComponent(obj.format) + '">' + 
-        obj.format.split("/").pop().replace("_", " ").toUpperCase() + ' <svg class="bi icon-sprite"><use xlink:href="{{ "/assets/lib/cb-icons.svg" | relative_url }}#';
-        if(obj.format.includes('image')){
-            card += 'icon-image';
-        } else if(obj.format.includes('audio')){
-            card += 'icon-audio';
-        } else if(obj.format.includes('video')){
-            card += 'icon-video';
-        } else if(obj.format.includes('multiple')){
-            card += 'icon-multiple';
-        } else if(obj.format.includes('compound')){
-            card += 'icon-compound-object';
-        } else {
-            card += 'icon-default';
-        }
-        card += '"></span></a></small></p>';
-    }
-    // view button
-    card += '<hr><a href="' + itemHref + '" class="btn btn-sm btn-light" title="link to ' + obj.title + '">View Full Record</a>';
-    // close divs
-    card += '</div></div></div>';
-    // send back big string
-    return card;
+    return card + '</li>';
 }
 
 /* filter items function */
@@ -121,7 +57,7 @@ function filterItems(arr,q) {
         }
     }
     // add number 
-    document.querySelector("#numberOf").innerHTML = filteredItems.length + " of " + items.length + " items";
+    document.querySelector("#numberOf").innerHTML = '<strong>' + filteredItems.length.toLocaleString() + '</strong>' + (q ? ' of ' + items.length.toLocaleString() : '') + ' films' + (q ? ' matching “' + esc(q.toLowerCase()) + '”' : '');
     
     // add stuff, make cards first in giant var, then add all at once to speed things up
     var cards = "";

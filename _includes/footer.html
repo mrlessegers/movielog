@@ -1,51 +1,39 @@
-<footer class="bg-dark pt-4 mt-auto container-fluid">
-
-    <div class="row border-bottom border-white pb-4 mb-2">
-
-        <div class="col-md-7 px-4 mt-3">
-
-            <h2 class="h4"><a href="{{ '/' | relative_url }}" class="text-white">{{ site.title }}</a></h2>
-            <p class="text-white"><small>{{ site.description }}</small></p>
-            <nav>
-                <ul id="footer-nav" class="nav nav-pills ">
-                    {%- assign navItems = site.data.config-nav | where_exp: 'item', 'item.dropdown_parent == nil' -%}
-                    {% for nav in navItems %}
-                    <li class="nav-item">
-                    {% if nav.stub %}
-                        <a class="nav-link text-light{% if page.url == nav.stub %} active{% endif %}" href="{{ nav.stub | relative_url }}">{{ nav.display_name }}</a>
-                    {%- else -%}
-                    {% assign childStub = site.data.config-nav | where_exp: 'item', 'item.dropdown_parent == nav.display_name' | first %}
-                        <a class="nav-link text-light{% if page.url == childStub.stub %} active{% endif %}" href="{{ childStub.stub | relative_url }}">{{ nav.display_name }}</a>
-                    {% endif %}
-                    </li>
-                    {%- endfor -%}
+{%- assign films = site.data[site.metadata] | where_exp: 'f','f.objectid' -%}
+<footer class="site-footer mt-auto">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <a class="footer-title" href="{{ '/' | relative_url }}">{{ site.title }}</a>
+                <p class="footer-description">{{ site.description }}</p>
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <h2 class="footer-heading">Log</h2>
+                <ul class="footer-links">
+                    <li><a href="{{ '/browse.html' | relative_url }}">Browse</a></li>
+                    <li><a href="{{ '/timeline.html' | relative_url }}">Timeline</a></li>
+                    <li><a href="{{ '/watchlist.html' | relative_url }}">Watchlist</a></li>
                 </ul>
-            </nav>
-
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <h2 class="footer-heading">Explore</h2>
+                <ul class="footer-links">
+                    <li><a href="{{ '/subjects.html' | relative_url }}">Directors</a></li>
+                    <li><a href="{{ '/locations.html' | relative_url }}">Countries</a></li>
+                    <li><a href="{{ '/search/' | relative_url }}">Search</a></li>
+                </ul>
+            </div>
+            <div class="col-6 col-md-3 col-lg-2">
+                <h2 class="footer-heading">Data</h2>
+                <ul class="footer-links">
+                    <li><a href="{{ '/data.html' | relative_url }}">Table &amp; downloads</a></li>
+                    <li><a href="{{ '/about.html' | relative_url }}">About</a></li>
+                    {% if site.source-code %}<li><a href="{{ site.source-code }}">Source code</a></li>{% endif %}
+                </ul>
+            </div>
         </div>
-
-        <div class="col-md-5 mt-3 text-center">
-
-           {% if site.organization-logo-nav %} <p class="text-md-end">
-                <a href="{{ site.organization-link }}">
-                    <img id="footer-logo" class="img-fluid" src="{{ site.organization-logo-nav | relative_url }}" alt="{{ site.organization-name | escape }} home">
-                </a>
-            </p>
-            {% endif %}
-            <p class="text-white text-md-end" id="footer-credits">
-                <small><em>built with</em>
-                    <a href="https://collectionbuilder.github.io/" title="CollectionBuilder">
-                        <img src="{{ '/assets/img/collectionbuilder-logo.png' | relative_url }}" class="img-fluid" alt="CollectionBuilder" >
-                    </a>
-                </small>
-            </p>
-
+        <div class="footer-bottom">
+            <span>&copy; {{ site.time | date: '%Y' }} {{ site.title }} &middot; {{ films | size }} films logged</span>
+            <span>Built with <a href="https://collectionbuilder.github.io/">CollectionBuilder</a> &middot; stills from MUBI &amp; TMDB</span>
         </div>
-
     </div>
-
-    <div class="col-md-12 text-center pt-3 pb-1">
-        <p class="text-white">Last updated {{ site.time | date: '%Y' }}</p>
-    </div>
-
 </footer>

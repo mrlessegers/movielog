@@ -1,0 +1,131 @@
+<script>
+(function () {
+  var DATA_URL = {{ '/assets/data/films.json' | relative_url | jsonify }};
+  var ITEM = {{ '/item.html?id=' | relative_url | jsonify }};
+  var BROWSE = {{ '/browse.html#' | relative_url | jsonify }};
+  var TIMELINE = {{ '/timeline.html' | relative_url | jsonify }};
+  var SITE = {{ site.title | jsonify }};
+  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+  var list = function (s) { return String(s || '').split(';').map(function (x) { return x.trim(); }).filter(Boolean); };
+  var browse = function (term) { return BROWSE + encodeURIComponent(term); };
+  function longDate(d) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '');
+    return m ? parseInt(m[3], 10) + ' ' + MONTHS[parseInt(m[2], 10) - 1] + ' ' + m[1] : esc(d);
+  }
+  function stars(r) {
+    r = parseFloat(r); if (isNaN(r)) return '';
+    return '★'.repeat(Math.floor(r)) + (r % 1 >= .5 ? '½' : '');
+  }
+
+  // Reviews come from MUBI (plain text) and Letterboxd (some HTML). Keep italics/bold and links, drop the rest.
+  function reviewHtml(text) {
+    var t = String(text || '').replace(/\r/g, '');
+    t = t.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<\/a>/gi, '$1');   // links become their URL
+    t = esc(t);
+    t = t.replace(/&#60;(\/?)(em|strong|i|b)&#62;/gi, '<$1$2>');                    // allow simple emphasis
+    t = t.replace(/&#60;\/?[a-z][^&]*?&#62;/gi, '');                                // strip other tags
+    t = t.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, function (u) {
+      var shown = u.replace(/^https?:\/\/(www\.)?/, '');
+      if (shown.length > 48) shown = shown.slice(0, 45) + '…';
+      return '<a href="' + u + '" target="_blank" rel="noopener">' + shown + '</a>';
+    });
+    return t.split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean)
+      .map(function (p) { return '<p>' + p.replace(/\n/g, '<br>') + '</p>'; }).join('');
+  }
+
+  function row(label, value) {
+    return value ? '<div class="meta-row"><dt>' + label + '</dt><dd>' + value + '</dd></div>' : '';
+  }
+  function section(title, rows) {
+    return rows ? '<section class="meta-section"><h2 class="meta-section-title">' + title + '</h2><dl class="meta-list">' + rows + '</dl></section>' : '';
+  }
+
+  function render(films, i) {
+    var f = films[i];
+    var directors = list(f.creator);
+    var sources = list(f.source);
+    var year = f.year;
+    document.title = f.title + (year ? ' (' + year + ')' : '') + ' | ' + SITE;
+    $('bc-title').textContent = f.title;
+    $('film-id').textContent = f.id;
+    $('film-title').textContent = f.title;
+
+    var by = directors.map(function (d) { return '<a href="' + browse(d) + '">' + esc(d) + '</a>'; }).join(', ');
+    var imprint = [f.country, year].filter(Boolean).map(esc).join(', ');
+    $('film-byline').innerHTML = by + (by && imprint ? '<span class="sep" aria-hidden="true">·</span>' : '') +
+      (imprint ? '<span class="item-imprint">' + imprint + '</span>' : '');
+
+    // still
+    var fromMubi = /mubicdn/.test(f.image), credit = fromMubi ? 'MUBI' : 'TMDB';
+    if (f.image) {
+      var full = f.image.replace(/\?size=\d+x$/, '').replace('/w780/', '/original/');
+      $('film-figure').innerHTML = '<a class="spotlight" href="' + esc(full) + '" data-title="' + esc(f.title) + '">' +
+        '<img src="' + esc(f.image) + '" alt="Still from ' + esc(f.title) + '"></a>' +
+        '<figcaption class="item-figcaption">Still via ' + credit + ' · click to view full screen</figcaption>';
+    } else {
+      $('film-figure').innerHTML = '<div class="film-still-blank" aria-hidden="true">' + esc(year) + '</div>' +
+        '<figcaption class="item-figcaption">No still yet</figcaption>';
+    }
+    var wy = (f.watched || '').slice(0, 4);
+    $('film-actions').innerHTML =
+      (wy ? '<a class="btn btn-sm btn-outline-secondary" href="' + TIMELINE + '#g-' + wy + '">Watched in ' + wy + ' on the timeline</a>' : '') +
+      (year ? '<a class="btn btn-sm btn-outline-secondary" href="' + TIMELINE + '?by=release&amp;unit=year#g-' + esc(year) + '">Other ' + esc(year) + ' films</a>' : '');
+
+    // record card
+    var html = '';
+    html += section('Film',
+      row(directors.length > 1 ? 'Directors' : 'Director', by) +
+      row('Released', year ? '<a href="' + TIMELINE + '?by=release&amp;unit=year#g-' + esc(year) + '">' + esc(year) + '</a>' : '') +
+      row('Country', f.country ? '<a href="' + browse(f.country) + '">' + esc(f.country) + '</a>' : ''));
+
+    var ratingHtml = f.rating ? '<span class="stars" aria-hidden="true">' + stars(f.rating) + '</span><span class="meta-aside">' + esc(f.rating) + ' / 5</span>' : '';
+    var logged = sources.map(function (s) {
+      var cls = /mubi/i.test(s) ? 'status-m' : /letterboxd/i.test(s) ? 'status-l' : 'status-gold';
+      return '<span class="status ' + cls + '">' + esc(s) + '</span>';
+    }).join('');
+    var mubiOnly = sources.length === 1 && /mubi/i.test(sources[0]);
+    html += section('Viewing',
+      row('Watched', f.watched ? longDate(f.watched) + (mubiOnly ? '<span class="meta-aside">date rated on MUBI</span>' : '') : '') +
+      row('Rating', ratingHtml) +
+      row('Rated on', f.rated_on && f.rated_on !== f.watched ? longDate(f.rated_on) : '') +
+      row('Logged on', logged));
+
+    var tags = list(f.tags);
+    if (tags.length) {
+      html += section('Tags', row('Tags', tags.map(function (t) { return '<a class="tag" href="' + browse(t) + '">' + esc(t) + '</a>'; }).join('')));
+    }
+    if (f.review) {
+      html += '<section class="meta-section"><h2 class="meta-section-title">Review</h2><div class="review">' + reviewHtml(f.review) + '</div></section>';
+    }
+    var links = [];
+    if (f.mubi) links.push('<a href="' + esc(f.mubi) + '" target="_blank" rel="noopener">MUBI ↗</a>');
+    if (f.letterboxd) links.push('<a href="' + esc(f.letterboxd) + '" target="_blank" rel="noopener">Letterboxd ↗</a>');
+    if (f.tmdb) links.push('<a href="https://www.themoviedb.org/movie/' + encodeURIComponent(f.tmdb) + '" target="_blank" rel="noopener">TMDB ↗</a>');
+    if (links.length) html += section('Elsewhere', row('Pages', '<span class="ext-links">' + links.join('') + '</span>'));
+    $('film-record').innerHTML = html;
+
+    // pager follows the viewing order: previous = watched before, next = watched after
+    var prev = films[i + 1], next = films[i - 1];
+    $('film-pager').innerHTML =
+      '<div>' + (prev ? '<a class="pager-link" href="' + ITEM + encodeURIComponent(prev.id) + '"><span class="pager-label">← Watched before</span><span class="pager-title">' + esc(prev.title) + '</span></a>' : '') + '</div>' +
+      '<div class="pager-browse"><a class="pager-link" href="' + BROWSE.replace(/#$/, '') + '"><span class="pager-label">All films</span><span class="pager-title">Back to browse</span></a></div>' +
+      '<div class="pager-next">' + (next ? '<a class="pager-link" href="' + ITEM + encodeURIComponent(next.id) + '"><span class="pager-label">Watched after →</span><span class="pager-title">' + esc(next.title) + '</span></a>' : '') + '</div>';
+
+    $('loading').hidden = true;
+    $('film').hidden = false;
+    $('film-pager').hidden = false;
+  }
+
+  var id = new URLSearchParams(location.search).get('id');
+  fetch(DATA_URL).then(function (r) { return r.json(); }).then(function (films) {
+    var i = films.findIndex(function (f) { return f.id === id; });
+    if (i < 0) { $('loading').hidden = true; $('film-missing').hidden = false; return; }
+    render(films, i);
+  }).catch(function () {
+    $('loading').hidden = true; $('film-missing').hidden = false;
+  });
+})();
+</script>

@@ -47,6 +47,9 @@
 {% for i in termsCount limit: termsMax %}{{ i | split: "||" | last }};{% endfor %}{% endcapture %}
 {% assign topTerms = topTerms | split: ";" %}
 {%- endif -%}
+{%- if include.plain -%}
+<p class="term-list">{% for s in topTerms %}{% assign t = s | strip %}{% if t != "" %}<a class="tag" href="{{ t | url_param_escape | prepend: '/browse.html#' | relative_url }}">{{ t }}</a>{% endif %}{% endfor %}</p>
+{%- else -%}
 <div class="card mb-3">
     {% if include.header %}<{{ include.heading_level | default: 'h2' | strip }} class="card-header h5">{{ include.header }}</{{ include.heading_level | default: 'h2' | strip }}>{% endif %}
     <div class="card-body">
@@ -57,3 +60,4 @@
         </p>
     </div>
 </div>
+{%- endif -%}
