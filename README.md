@@ -29,11 +29,22 @@ TMDB_API_KEY=... python3 scripts/movielog.py enrich --watchlist
 
 # find MUBI ids (TMDB too with a key) for log films that have none, by title, year and director;
 # sure matches get a still and running time, the rest are listed for checking by hand.
-# On GitHub: Actions > "Match films without ids" > Run workflow.
+# On GitHub this runs in the "Enrich films" workflow (see below).
 python3 scripts/movielog.py match --source "Film log 2016" --report imports/unmatched-films.csv
+
+# TMDB stills for log films that have a TMDB id but no picture
+TMDB_API_KEY=... python3 scripts/movielog.py stills
 
 python3 scripts/movielog.py stats
 ```
+
+### Enrich films (GitHub Actions)
+The "Enrich films" workflow fills in whatever is missing, for old and new films, in the log and on the watchlist:
+ids (matched by title, year and director), stills, watchlist details and running times. It only fills blanks and
+never changes "Logged on". It runs after every change to `_data/movies.csv` or `_data/watchlist.csv` on main
+(including films added from the Add film page), every day at 03:00 Manila time, and on demand from the Actions tab.
+It uses the `TMDB_API_KEY` repository secret when there is one. Films it couldn't match for sure are listed in
+`imports/unmatched-films.csv`.
 
 Ratings go from 0.5 to 5 in half stars, like Letterboxd.
 You can also edit either CSV directly on GitHub; the script fills in the derived columns (`stars`, `subject` decade, `objectid`) the next time it runs.

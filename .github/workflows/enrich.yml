@@ -1,0 +1,77 @@
+# Fills in what is missing for every film, old and new, in the log and on the watchlist:
+#   1. ids: log films with no MUBI or TMDB id are matched by title, year and director (MUBI, Wikidata, TMDB).
+#      A MUBI id brings MUBI's still. Unsure matches are only listed, in imports/unmatched-films.csv.
+#   2. stills: log films with a TMDB id and no picture get a TMDB still.
+#   3. watchlist: director, country, running time and a still from TMDB.
+#   4. running times: Wikidata, TMDB and MUBI.
+# It only fills blanks: it never replaces a picture, running time or "Logged on" you set.
+#
+# Runs by itself after films are added (from the Add film page or by editing the CSVs on main) and
+# every day at 03:00 Manila time. To run it now: Actions > "Enrich films" > Run workflow.
+name: Enrich films
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["_data/movies.csv", "_data/watchlist.csv"]
+  workflow_run:
+    workflows: ["Add film from issue"]
+    types: [completed]
+  schedule:
+    - cron: "0 19 * * *"   # 03:00 in Manila
+
+permissions:
+  contents: write
+
+concurrency:
+  group: movielog-data
+  cancel-in-progress: false
+
+jobs:
+  enrich:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Match log films that have no id
+        run: |
+          python3 scripts/movielog.py match --report imports/unmatched-films.csv > match.log || true
+          { echo "### Matching"; grep -v "^  unmatched:" match.log; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Stills for log films with a TMDB id
+        if: env.TMDB_API_KEY != ''
+        run: python3 scripts/movielog.py stills | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Watchlist details, running times and stills
+        if: env.TMDB_API_KEY != ''
+        run: python3 scripts/movielog.py enrich --watchlist | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Running times
+        run: python3 scripts/movielog.py runtimes --mubi-minutes 20 | grep -v "^  missing:" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add _data/movies.csv _data/watchlist.csv imports/unmatched-films.csv
+          if git diff --cached --quiet; then
+            echo "Nothing new to fill in." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git commit -m "Enrich films: ids, stills and running times"
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep 5
+          done
+          exit 1
