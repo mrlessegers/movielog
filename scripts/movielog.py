@@ -414,6 +414,49 @@ def cmd_import_mubi_watchlist(args):
         print("Next: TMDB_API_KEY=... python3 scripts/movielog.py enrich --watchlist   (directors, countries, stills)")
 
 
+def cmd_set_tmdb(args):
+    """Point a watchlist film (or, with --log, a logged film) at a specific TMDB entry; "tv:ID" for series."""
+    store = Store()
+    rows, key = (store.movies, "date") if args.log else (store.watchlist, "year")
+    row = find(rows, args.title, args.year, year_key=key)
+    if row is None:
+        sys.exit(f"“{args.title}” not found{' in the log' if args.log else ' on the watchlist'} (add --year?).")
+    row["tmdb_id"] = args.id
+    if not args.log:
+        # "-" keeps enrich from filling a running time (e.g. one part of a longer film)
+        row.update(image="", country="", runtime="-" if args.no_runtime else "")
+    store.save()
+    print(f"“{row['title']}” now points at TMDB {args.id}. Run enrich{' --watchlist' if not args.log else ''} to fetch its details.")
+
+
+def cmd_check_watchlist(args):
+    """Take films off the watchlist that are already in the log (same TMDB id, MUBI page, or title and year)."""
+    store = Store()
+    slug = lambda u: (u or "").rstrip("/").split("/films/")[-1] if u else ""
+    by_tmdb = {m["tmdb_id"]: m for m in store.movies if m["tmdb_id"]}
+    by_mubi = {slug(m["mubi_url"]): m for m in store.movies if m["mubi_url"]}
+    found = []
+    for w in store.watchlist:
+        m, how = None, ""
+        if w["tmdb_id"] and w["tmdb_id"] in by_tmdb:
+            m, how = by_tmdb[w["tmdb_id"]], "TMDB id"
+        elif w["mubi_url"] and slug(w["mubi_url"]) in by_mubi:
+            m, how = by_mubi[slug(w["mubi_url"])], "MUBI page"
+        else:
+            m = find(store.movies, w["title"], w["year"])
+            how = "title and year" if m else ""
+        if m is not None:
+            found.append((w, m, how))
+    for w, m, how in found:
+        print(f"  {w['title']} ({w['year']})  =  watched {m['watched']} as “{m['title']}” ({m['date']})  [{how}]")
+    if not args.dry_run:
+        for w, _, _ in found:
+            store.watchlist.remove(w)
+        store.save()
+    print(f"{len(found)} watchlist films are already in the log"
+          + (" (dry run: nothing changed)." if args.dry_run else f"; removed. Watchlist now {len(store.watchlist)} films."))
+
+
 def cmd_import_letterboxd(args):
     files = dict(_lb_files(args.export))
     if not files:
@@ -559,6 +602,99 @@ def _country(d):
     return prod[0]["name"] if prod else ""
 
 
+def _compact(t):
+    return re.sub(r"[^a-z0-9]", "", norm(t))
+
+
+def _pick_loose(results, year, title):
+    """Second chance for titles mangled in exports: same letters ignoring punctuation (year within 3),
+    or one title a shortened form of the other ("Intolerance" / "Intolerance: Love's Struggle…") with the same year."""
+    want = _compact(title)
+    yr = int(year) if str(year).isdigit() else None
+    def ry(r):
+        d = (r.get("release_date") or "")[:4]
+        return int(d) if d.isdigit() else None
+    for r in results:
+        names = {_compact(r.get("title")), _compact(r.get("original_title"))}
+        if want in names and (yr is None or (ry(r) and abs(ry(r) - yr) <= 3)):
+            return r, "same"
+    if yr is not None and len(want) >= 6:
+        for r in results:
+            if not ry(r) or abs(ry(r) - yr) > 1:
+                continue
+            for n in (_compact(r.get("title")), _compact(r.get("original_title"))):
+                if len(n) >= 6 and (n.startswith(want) or want.startswith(n)):
+                    return r, "prefix"
+    return None, ""
+
+
+def _same_director(a_names, b_names):
+    """True if two director lists plausibly name the same person: a shared name part
+    ("Quay Brothers" / "Stephen Quay") or near-identical surnames ("Khutsiev" / "Khutsiyev")."""
+    import difflib
+    parts = lambda names: {_compact(t) for n in names for t in n.replace("-", " ").split() if len(_compact(t)) >= 3}
+    last = lambda names: [_compact(n.split()[-1]) for n in names if n.split()]
+    if parts(a_names) & parts(b_names) - {"brothers", "the", "and"}:
+        return True
+    return any(difflib.SequenceMatcher(None, x, y).ratio() >= .8 for x in last(a_names) for y in last(b_names))
+
+
+def _tv_as_movie(r):
+    """Give a TMDB TV search result the field names of a film result."""
+    return dict(r, title=r.get("name"), original_title=r.get("original_name"), release_date=r.get("first_air_date"))
+
+
+def _tmdb_details(key, ref):
+    """Details for a TMDB film ("123") or TV entry ("tv:123"), with TV fields renamed to match films."""
+    if not str(ref).startswith("tv:"):
+        return tmdb(f"movie/{ref}", key, append_to_response="credits")
+    d = tmdb(f"tv/{ref[3:]}", key, append_to_response="aggregate_credits")
+    crew = d.get("aggregate_credits", {}).get("crew", [])
+    directors = [c["name"] for c in crew if any(j.get("job") == "Director" for j in c.get("jobs", []))]
+    directors = directors or [c["name"] for c in d.get("created_by", [])]
+    per_episode = (d.get("episode_run_time") or [0])[0] or 0
+    total = per_episode * (d.get("number_of_episodes") or 0)
+    return dict(d, title=d.get("name"), original_title=d.get("original_name"), release_date=d.get("first_air_date"),
+                runtime=total if 0 < total <= 1200 else None,   # TMDB episode lengths are often unreliable
+                credits={"crew": [{"job": "Director", "name": n} for n in directors]})
+
+
+def _watchlist_candidates(key, w):
+    """TMDB matches for a watchlist film, best first: strict film match, looser film match, then TV."""
+    year = w["year"] if w["year"].isdigit() else ""
+    seen, out = set(), []
+    def add(ref, how, hit):
+        if ref not in seen:
+            seen.add(ref)
+            out.append((ref, how, hit))
+    for params in ({"query": w["title"], "year": year} if year else None, {"query": w["title"]}):
+        if params:
+            hit = _pick(tmdb("search/movie", key, **params).get("results") or [], year, w["title"])
+            if hit:
+                add(str(hit["id"]), "exact", hit)
+    queries = [w["title"]]
+    short = re.split(r"\s+(?:part|pt)\s+\d", w["title"], flags=re.I)[0]
+    if short != w["title"]:
+        queries.append(short)
+    if len(w["title"].split()) > 4:
+        queries.append(" ".join(w["title"].split()[:4]))
+    for q in queries:
+        for params in ({"query": q, "year": year} if year else None, {"query": q}):
+            if params:
+                hit, how = _pick_loose(tmdb("search/movie", key, **params).get("results") or [], year, w["title"])
+                if hit:
+                    add(str(hit["id"]), how, hit)
+    for params in ({"query": w["title"], "first_air_date_year": year} if year else None, {"query": w["title"]}):
+        if params:
+            res = [_tv_as_movie(r) for r in tmdb("search/tv", key, **params).get("results") or []]
+            hit, how = _pick(res, year, w["title"]), "exact"
+            if not hit:
+                hit, how = _pick_loose(res, year, w["title"])
+            if hit:
+                add("tv:" + str(hit["id"]), "TV " + how, hit)
+    return out
+
+
 def _enrich_watchlist(store, key, args):
     """Fill director, country, running time and a still for watchlist films from TMDB."""
     todo = [w for w in store.watchlist if args.all or not (w["tmdb_id"] and w["image"])]
@@ -568,24 +704,29 @@ def _enrich_watchlist(store, key, args):
     for w in todo:
         try:
             if w["tmdb_id"]:
-                movie_id = w["tmdb_id"]
+                d, chosen = _tmdb_details(key, w["tmdb_id"]), w["tmdb_id"]
             else:
-                year = w["year"] if w["year"].isdigit() else ""
-                hit = None
-                if year:
-                    hit = _pick(tmdb("search/movie", key, query=w["title"], year=year).get("results") or [], year, w["title"])
-                if not hit:
-                    hit = _pick(tmdb("search/movie", key, query=w["title"]).get("results") or [], year, w["title"])
-                if not hit:
-                    missed.append(f"{w['title']} ({w['year']})")
+                d = chosen = None
+                rejected = []
+                for ref, how, hit in _watchlist_candidates(key, w):
+                    det = _tmdb_details(key, ref)
+                    dirs = [c["name"] for c in det.get("credits", {}).get("crew", []) if c.get("job") == "Director"]
+                    # a new match must agree with the director we already know (e.g. from MUBI)
+                    if w["director"] and dirs and not _same_director(split_multi(w["director"]), dirs):
+                        rejected.append(f"“{det.get('title')}” by {', '.join(dirs)}")
+                        continue
+                    d, chosen = det, ref
+                    if args.verbose and how != "exact":
+                        print(f"  {how} match: {w['title']} ({w['year']}) -> {det.get('title')} ({(det.get('release_date') or '')[:4]})")
+                    break
+                if d is None:
+                    missed.append(f"{w['title']} ({w['year']})" + (f" - rejected {'; '.join(rejected)}" if rejected else ""))
                     continue
-                movie_id = hit["id"]
-            d = tmdb(f"movie/{movie_id}", key, append_to_response="credits")
         except Exception as e:  # network or API error: skip this film
             print(f"  error for {w['title']}: {type(e).__name__}")
             continue
-        w["tmdb_id"] = str(movie_id)
-        if d.get("title") and norm(d["title"]) == norm(w["title"]) and d["title"] != w["title"]:
+        w["tmdb_id"] = chosen
+        if d.get("title") and _compact(d["title"]) == _compact(w["title"]) and d["title"] != w["title"]:
             w["title"] = d["title"]               # same title, TMDB's punctuation and casing
         directors = [c["name"] for c in d.get("credits", {}).get("crew", []) if c.get("job") == "Director"]
         if directors:
@@ -793,6 +934,18 @@ def main():
     s.add_argument("--dry-run", action="store_true", help="show what would change without saving")
     s.add_argument("-v", "--verbose", action="store_true")
     s.set_defaults(func=cmd_import_mubi_watchlist)
+
+    s = sub.add_parser("set-tmdb", help="pin a film to a TMDB entry (ID, or tv:ID for a series)")
+    s.add_argument("title")
+    s.add_argument("id")
+    s.add_argument("--year")
+    s.add_argument("--log", action="store_true", help="a film in the log instead of the watchlist")
+    s.add_argument("--no-runtime", action="store_true", help="don't take the running time from TMDB (e.g. one part of a longer film)")
+    s.set_defaults(func=cmd_set_tmdb)
+
+    s = sub.add_parser("check-watchlist", help="remove watchlist films that are already in the log")
+    s.add_argument("--dry-run", action="store_true", help="only list the matches")
+    s.set_defaults(func=cmd_check_watchlist)
 
     s = sub.add_parser("import-letterboxd", help="import a Letterboxd export (.zip or folder)")
     s.add_argument("export")
