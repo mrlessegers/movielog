@@ -4,8 +4,10 @@
 layout: default
 ---
 {%- assign films = site.data[site.metadata] | where_exp: 'f','f.objectid' -%}
-{%- assign gh_owner = site.url | remove: 'https://' | remove: 'http://' | split: '.' | first -%}
-{%- assign gh_repo = site.baseurl | remove: '/' -%}
+{%- comment -%} Owner/repo come from source-code, not baseurl: the Vercel build sets baseurl to "". {%- endcomment -%}
+{%- assign gh_parts = site.source-code | remove: 'https://github.com/' | remove: 'http://github.com/' | split: '/' -%}
+{%- assign gh_owner = gh_parts[0] -%}
+{%- assign gh_repo = gh_parts[1] -%}
 <style>
   .af-wrap { max-width: 46rem; }
   .af-mode { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 999px; overflow: hidden; margin-bottom: 1.5rem; }
