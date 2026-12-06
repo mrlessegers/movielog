@@ -199,12 +199,17 @@ def logged_on(value):
     return join_multi(known.get(v.casefold(), v) for v in split_multi(value))
 
 
+UNKNOWN_WATCH = "?"
+
+
 def add_watch(row, date):
-    """Record a viewing: "watched" holds the latest, "earlier_watches" every other date (newest first)."""
-    dates = {d for d in split_multi(row["earlier_watches"]) + [row["watched"], date or ""] if d}
+    """Record a viewing: "watched" holds the latest, "earlier_watches" every other date (newest first, then "?" for a rewatch of unknown date)."""
+    earlier = split_multi(row["earlier_watches"])
+    unknown = [d for d in earlier if d == UNKNOWN_WATCH][:1]   # "?" = an earlier viewing, date not known
+    dates = {d for d in earlier + [row["watched"], date or ""] if d and d != UNKNOWN_WATCH}
     dates = sorted(dates, reverse=True)
     row["watched"] = dates[0] if dates else ""
-    row["earlier_watches"] = join_multi(dates[1:])
+    row["earlier_watches"] = join_multi(dates[1:] + unknown)
 
 
 def unique_id(rows, title, year):

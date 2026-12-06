@@ -87,6 +87,7 @@
     html += section('Viewing',
       row(earlier.length ? 'Last watched' : 'Watched', f.watched ? longDate(f.watched) + (mubiOnly ? '<span class="meta-aside">date rated on MUBI</span>' : '') : '') +
       row('Also watched', earlier.map(function (d) {
+        if (d === '?') return 'Earlier, date not known';
         return '<a href="' + TIMELINE + '#g-' + esc(d.slice(0, 4)) + '">' + longDate(d) + '</a>';
       }).join('<br>') + (earlier.length ? '<span class="meta-aside">seen ' + (earlier.length + 1) + ' times</span>' : '')) +
       row('Rating', ratingHtml) +
