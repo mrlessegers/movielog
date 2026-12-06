@@ -1,0 +1,49 @@
+---
+# TV: series and episodes watched, from _data/tv.csv (kept out of the film log and its totals)
+layout: default
+---
+{%- assign tv = site.data.tv | sort: 'watched' | reverse -%}
+<style>
+  .tv-group { margin-bottom: 2.5rem; }
+  .tv-group > header { display: flex; align-items: baseline; gap: .8rem; border-bottom: 1px solid var(--ink); padding: .4rem 0 .3rem; margin-bottom: 1rem; }
+  .tv-group > header h2 { margin: 0; font-size: 1.6rem; }
+  .tv-group > header span, .tv-date { font-family: var(--font-mono); font-size: .76rem; color: var(--ink-faint); }
+  .tv-list { list-style: none; margin: 0; padding: 0; }
+  .tv-list li { display: grid; grid-template-columns: 7.5rem 1fr; gap: .25rem 1rem; padding: .7rem 0; border-bottom: 1px solid var(--rule); }
+  .tv-title { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; line-height: 1.25; }
+  .tv-by { color: var(--ink-soft); font-size: .95rem; }
+  .tv-tags { font-family: var(--font-mono); font-size: .68rem; color: var(--ink-faint); margin-left: .4rem; }
+  .tv-review { grid-column: 2; margin: .3rem 0 0; font-size: .95rem; }
+  @media (max-width: 575px) { .tv-list li { grid-template-columns: 1fr; } .tv-review { grid-column: 1; } }
+</style>
+
+<div class="container py-4">
+  <p class="eyebrow mb-1">TV</p>
+  <h1 class="mb-2">Series and episodes</h1>
+  <p class="lede mb-4">What I've watched that isn't a film. {{ tv.size }} {% if tv.size == 1 %}entry{% else %}entries{% endif %}, kept out of the film totals.</p>
+
+  {%- assign years = tv | map: 'watched' | join: '|' | split: '|' -%}
+  {%- assign ylist = '' -%}
+  {%- for w in years -%}{%- assign y = w | slice: 0, 4 -%}{%- unless ylist contains y -%}{%- assign ylist = ylist | append: y | append: ',' -%}{%- endunless -%}{%- endfor -%}
+  {%- assign ylist = ylist | split: ',' -%}
+  {%- for y in ylist -%}
+  {%- assign items = tv | where_exp: 'f', 'f.watched contains y' -%}
+  <section class="tv-group" id="y-{{ y }}">
+    <header><h2>{{ y }}</h2><span>{{ items.size }} {% if items.size == 1 %}entry{% else %}entries{% endif %}</span></header>
+    <ul class="tv-list">
+      {%- for f in items -%}
+      <li>
+        <span class="tv-date">{{ f.watched | date: '%-d %b %Y' }}</span>
+        <div>
+          <div class="tv-title">{{ f.title }}{% if f.stars and f.stars != '' %} <span class="stars" aria-label="{{ f.rating }} out of 5">{{ f.stars }}</span>{% endif %}</div>
+          <div class="tv-by">{{ f.creator | replace: ';', ',' }}{% if f.creator and f.creator != '' and f.location and f.location != '' %} · {% endif %}{{ f.location }}{% if f.subject and f.subject != '' %}<span class="tv-tags">{{ f.subject }}</span>{% endif %}</div>
+        </div>
+        {%- if f.review and f.review != '' -%}<p class="tv-review">{{ f.review | escape | newline_to_br }}</p>{%- endif -%}
+      </li>
+      {%- endfor -%}
+    </ul>
+  </section>
+  {%- else -%}
+  <p class="text-muted">Nothing here yet.</p>
+  {%- endfor -%}
+</div>
