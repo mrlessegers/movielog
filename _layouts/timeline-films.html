@@ -265,9 +265,11 @@ layout: default
     // by date watched, a rewatched film appears once per viewing; every viewing after the first is a rewatch
     viewings = [];
     films.forEach(function (f) {
-      var dates = [f.w].concat(String(f.e || '').split(';').map(function (x) { return x.trim(); })).filter(Boolean);
-      if (dates.length < 2) { viewings.push(f); return; }
-      var first = dates.slice().sort()[0];
+      // "?" in the earlier dates marks a viewing before these whose date isn't known: every dated viewing is then a rewatch
+      var all = [f.w].concat(String(f.e || '').split(';').map(function (x) { return x.trim(); })).filter(Boolean);
+      var unknown = all.indexOf('?') !== -1, dates = all.filter(function (x) { return x !== '?'; });
+      if (dates.length < 2 && !unknown) { viewings.push(f); return; }
+      var first = unknown ? null : dates.slice().sort()[0];
       dates.forEach(function (w) { viewings.push(Object.assign({}, f, { w: w, rw: w !== first })); });
     });
     render();
