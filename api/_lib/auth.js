@@ -21,11 +21,20 @@ function same(a, b) {
   return crypto.timingSafeEqual(h(a), h(b));
 }
 
+// Env values pasted into Vercel often pick up a trailing space or newline, or wrapping quotes.
+function clean(v) {
+  let s = String(v == null ? '' : v).trim();
+  if (s.length >= 2 && /^(['"]).*\1$/.test(s)) s = s.slice(1, -1).trim();
+  return s;
+}
+const adminName = () => clean(process.env.ADMIN_USERNAME);
+
 function checkLogin(username, password) {
   if (!configured()) return false;
-  // evaluate both so timing doesn't reveal which one was wrong
-  const u = same(username, process.env.ADMIN_USERNAME);
-  const p = same(password, process.env.ADMIN_PASSWORD);
+  // the username ignores case and spaces at the ends; the password must match exactly apart from those spaces
+  // (evaluate both so timing doesn't reveal which one was wrong)
+  const u = same(clean(username).toLowerCase(), adminName().toLowerCase());
+  const p = same(clean(password), clean(process.env.ADMIN_PASSWORD));
   return u && p;
 }
 
@@ -56,7 +65,7 @@ function session(req) {
   try {
     const s = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
     if (!s.exp || s.exp < Date.now() / 1000) return null;
-    if (!same(s.u, process.env.ADMIN_USERNAME)) return null;   // renaming the admin logs everyone out
+    if (!same(s.u, adminName())) return null;   // renaming the admin logs everyone out
     return s.u;
   } catch (e) { return null; }
 }
@@ -90,4 +99,4 @@ function guard(req, res) {
   return true;
 }
 
-module.exports = { configured, checkLogin, session, setSession, clearSession, guard };
+module.exports = { adminName, configured, checkLogin, session, setSession, clearSession, guard };
