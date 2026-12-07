@@ -20,7 +20,7 @@
             <ul class="navbar-nav me-auto">
                 {%- for nav in navItems -%}
                 {%- if nav.stub -%}
-                <li class="nav-item">
+                <li class="nav-item{% if nav.stub == '/add-film.html' %} admin-only{% endif %}">
                     <a class="nav-link{% if here == nav.stub %} active{% endif %}" {% if here == nav.stub %}aria-current="page" {% endif %}href="{{ nav.stub | relative_url }}">{{ nav.display_name }}{% if nav.stub == '/watchlist.html' and site.data.watchlist.size > 0 %}<span class="nav-badge" aria-label="{{ site.data.watchlist.size }} films">{{ site.data.watchlist.size }}</span>{% endif %}</a>
                 </li>
                 {%- else -%}

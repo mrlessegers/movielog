@@ -138,6 +138,11 @@ layout: default
       <button class="btn btn-outline-secondary" type="button" id="af-token-clear">Forget</button>
     </div>
     <div class="mt-2" id="af-token-state"></div>
+    <div class="form-check mt-3">
+      <input class="form-check-input" type="checkbox" id="af-admin">
+      <label class="form-check-label" for="af-admin">Show the Edit buttons and the Add link in this browser</label>
+    </div>
+    <p class="small text-muted mt-1">Visitors don’t see Edit buttons. Saving a token turns them on here. Hiding them is only tidiness: even someone who finds this page can’t change anything, because the Action ignores issues from anyone but the owner.</p>
   </details>
 
   <datalist id="af-known"></datalist>
@@ -398,9 +403,27 @@ layout: default
   });
 
   // token settings
-  function paintToken() { $('af-token-state').textContent = localStorage.getItem(TOKEN_KEY) ? 'A token is saved in this browser: Add files the issue directly.' : 'No token saved: Add opens GitHub in a new tab.'; }
-  $('af-token-save').addEventListener('click', function () { var t = $('af-token').value.trim(); if (t) localStorage.setItem(TOKEN_KEY, t); $('af-token').value = ''; paintToken(); });
-  $('af-token-clear').addEventListener('click', function () { localStorage.removeItem(TOKEN_KEY); paintToken(); });
+  var ADMIN_KEY = 'movielog-admin';
+  function paintToken() {
+    var has = !!localStorage.getItem(TOKEN_KEY), on = has || localStorage.getItem(ADMIN_KEY) === '1';
+    $('af-token-state').textContent = has ? 'A token is saved in this browser: Add files the issue directly.' : 'No token saved: Add opens GitHub in a new tab.';
+    $('af-admin').checked = on; $('af-admin').disabled = has;
+    document.documentElement.classList.toggle('ml-admin', on);
+  }
+  // A token is saved only after GitHub confirms it belongs to the repository owner.
+  $('af-token-save').addEventListener('click', function () {
+    var t = $('af-token').value.trim(); if (!t) return;
+    $('af-token-state').textContent = 'Checking the token with GitHub…';
+    fetch('https://api.github.com/user', { headers: { 'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json' } })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error(r.status === 401 ? 'GitHub doesn’t recognise this token' : 'GitHub answered ' + r.status)); })
+      .then(function (u) {
+        if (String(u.login).toLowerCase() !== String(OWNER).toLowerCase()) throw new Error('this token belongs to ' + u.login + ', not ' + OWNER);
+        localStorage.setItem(TOKEN_KEY, t); $('af-token').value = ''; paintToken();
+      })
+      .catch(function (err) { $('af-token-state').textContent = 'Not saved: ' + err.message + '.'; });
+  });
+  $('af-token-clear').addEventListener('click', function () { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(ADMIN_KEY); paintToken(); });
+  $('af-admin').addEventListener('change', function () { if (this.checked) localStorage.setItem(ADMIN_KEY, '1'); else localStorage.removeItem(ADMIN_KEY); paintToken(); });
   paintToken();
 
   // ?title=…&year=…&mode=want prefill (e.g. from a bookmarklet)

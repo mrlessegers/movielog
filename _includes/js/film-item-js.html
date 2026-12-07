@@ -67,7 +67,7 @@
     $('film-actions').innerHTML =
       (wy ? '<a class="btn btn-sm btn-outline-secondary" href="' + TIMELINE + '#g-' + wy + '">Watched in ' + wy + ' on the timeline</a>' : '') +
       (year ? '<a class="btn btn-sm btn-outline-secondary" href="' + TIMELINE + '?by=release&amp;unit=year#g-' + esc(year) + '">Other ' + esc(year) + ' films</a>' : '') +
-      '<a class="btn btn-sm btn-outline-secondary" href="' + EDIT_URL + '?edit=log&amp;id=' + encodeURIComponent(f.id) + '&amp;title=' + encodeURIComponent(f.title) + '">Edit details</a>';
+      '<a class="btn btn-sm btn-outline-secondary admin-only" href="' + EDIT_URL + '?edit=log&amp;id=' + encodeURIComponent(f.id) + '&amp;title=' + encodeURIComponent(f.title) + '">Edit details</a>';
 
     // record card
     var html = '';
