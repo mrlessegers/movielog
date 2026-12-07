@@ -162,7 +162,7 @@ TMDB_API_KEY=… python3 scripts/movielog.py enrich --watchlist     # directors,
       '<div class="wl-added">on the list since ' + added(f.added) + '</div>' +
       (f.note ? '<p class="wl-note">' + esc(f.note) + '</p>' : '') +
       '<div class="wl-foot"><span class="wl-links">' + links.join('') + '</span>' +
-      '<span class="wl-acts"><button type="button" data-cmd="watched" data-i="' + i + '" title="Copy the command that logs this film as watched">Watched</button>' +
+      '<span class="wl-acts admin-only"><button type="button" data-cmd="watched" data-i="' + i + '" title="Copy the command that logs this film as watched">Watched</button>' +
       '<button type="button" data-cmd="unwant" data-i="' + i + '" title="Copy the command that takes this film off the list">Remove</button>' +
       '<a class="wl-edit" href="' + EDIT_URL + '?edit=watchlist&title=' + encodeURIComponent(f.title) + (f.year ? '&year=' + encodeURIComponent(f.year) : '') + '" title="Edit this film’s details">Edit</a></span></div></li>';
   }

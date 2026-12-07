@@ -58,11 +58,11 @@ function makeCard(obj, idx) {
         }).join('') + '</div>';
     }
     if (obj.want) {
-        card += '<div class="film-card-acts"><button type="button" data-cmd="watched" data-i="' + idx + '" title="Copy the command that logs this film as watched">Watched</button> ' +
+        card += '<div class="film-card-acts admin-only"><button type="button" data-cmd="watched" data-i="' + idx + '" title="Copy the command that logs this film as watched">Watched</button> ' +
             '<button type="button" data-cmd="unwant" data-i="' + idx + '" title="Copy the command that takes this film off the watchlist">Remove</button> ' +
             '<a class="film-card-edit" href="' + esc(editHref(obj)) + '">Edit</a></div>';
     } else {
-        card += '<div class="film-card-acts"><a class="film-card-edit" href="' + esc(editHref(obj)) + '" title="Edit this film’s details">Edit</a></div>';
+        card += '<div class="film-card-acts admin-only"><a class="film-card-edit" href="' + esc(editHref(obj)) + '" title="Edit this film’s details">Edit</a></div>';
     }
     return card + '</li>';
 }
