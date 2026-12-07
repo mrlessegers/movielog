@@ -17,10 +17,10 @@
 <script>
   /* apply the saved color mode before the page paints (see _includes/theme-switch.html) */
   (function () { try { var m = localStorage.getItem('movielog-theme'); if (m === 'dark' || m === 'light') document.documentElement.setAttribute('data-theme', m); } catch (e) {} })();
-  /* admin mode: Edit buttons and the Add link show only in a browser set up on the Add page
-     (a saved GitHub token, or "Show edit buttons" ticked). This only hides them: what actually
-     protects the data is that GitHub applies changes only from issues the repo owner opened. */
-  (function () { try { if (localStorage.getItem('movielog-gh-token') || localStorage.getItem('movielog-admin') === '1') document.documentElement.classList.add('ml-admin'); } catch (e) {} })();
+  /* admin mode: Edit buttons and the Add link show only after logging in on /login.html, which sets
+     the ml_admin hint cookie. This only hides them: the server checks the real (HttpOnly) session
+     cookie on every save, and GitHub applies changes only from issues the repo owner opened. */
+  (function () { if (/(?:^|;\s*)ml_admin=1/.test(document.cookie)) document.documentElement.classList.add('ml-admin'); })();
 </script>
 <!-- load style sheets -->
 {% if site.data.theme.font-cdn %}{{ site.data.theme.font-cdn }}{% endif %}
