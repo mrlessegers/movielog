@@ -1,0 +1,68 @@
+---
+title: Admin log in
+layout: page-narrow
+permalink: /login.html
+# Signs in through the Vercel functions in api/ (login, logout, session).
+# The username and password are Vercel environment variables, never stored in the repo.
+---
+<style>
+  .lg-card { max-width: 26rem; margin: 2rem auto; background: var(--card); border: 1px solid var(--rule); border-top: 3px solid var(--accent); border-radius: var(--radius); padding: 1.5rem; }
+  .lg-card label { font-family: var(--font-mono); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: .3rem; }
+  .lg-status { margin-top: 1rem; font-size: .95rem; min-height: 1.4em; }
+</style>
+<div class="lg-card">
+  <h1 class="h4 mb-3">Admin</h1>
+  <form id="lg-form" class="d-none" autocomplete="on">
+    <div class="mb-3">
+      <label for="lg-user">Username</label>
+      <input id="lg-user" name="username" class="form-control" autocomplete="username" required>
+    </div>
+    <div class="mb-3">
+      <label for="lg-pass">Password</label>
+      <input id="lg-pass" name="password" type="password" class="form-control" autocomplete="current-password" required>
+    </div>
+    <button type="submit" class="btn btn-primary" id="lg-submit">Log in</button>
+  </form>
+  <div id="lg-in" class="d-none">
+    <p>You’re logged in as <strong id="lg-who"></strong>. Edit buttons now show across the site.</p>
+    <a class="btn btn-primary" href="{{ '/add-film.html' | relative_url }}">Add a film</a>
+    <button type="button" class="btn btn-outline-secondary" id="lg-out">Log out</button>
+  </div>
+  <div class="lg-status" id="lg-status" aria-live="polite"></div>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var post = function (path, data) {
+    return fetch('/api/' + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); });
+  };
+  function show(user) {
+    document.documentElement.classList.toggle('ml-admin', !!user);
+    $('lg-form').classList.toggle('d-none', !!user);
+    $('lg-in').classList.toggle('d-none', !user);
+    if (user) $('lg-who').textContent = user;
+  }
+  fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('the login service didn’t answer')); })
+    .then(function (s) { show(s.admin ? s.user : null); })
+    .catch(function (e) { show(null); $('lg-status').textContent = 'Can’t reach the login service (' + e.message + ').'; });
+
+  $('lg-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    $('lg-submit').disabled = true; $('lg-status').textContent = 'Checking…';
+    post('login', { username: $('lg-user').value, password: $('lg-pass').value }).then(function (res) {
+      $('lg-pass').value = '';
+      if (!res.ok) throw new Error(res.j.error || 'error ' + res.status);
+      $('lg-status').textContent = '';
+      var back = new URLSearchParams(location.search).get('next');
+      if (back && back.charAt(0) === '/' && back.charAt(1) !== '/') return location.assign(back);
+      show(res.j.user);
+    }).catch(function (err) { $('lg-status').textContent = err.message; })
+      .then(function () { $('lg-submit').disabled = false; });
+  });
+  $('lg-out').addEventListener('click', function () {
+    post('logout').then(function () { show(null); $('lg-status').textContent = 'Logged out.'; });
+  });
+})();
+</script>

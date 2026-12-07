@@ -423,3 +423,4 @@ mark { background: var(--gold-wash); color: var(--ink); padding: 0 .1em; }
 
 /* admin-only controls (Edit, Watched/Remove, Add): hidden unless <html> has .ml-admin, see _includes/head/head.html */
 html:not(.ml-admin) .admin-only { display: none !important; }
+html.ml-admin .admin-hide { display: none !important; }

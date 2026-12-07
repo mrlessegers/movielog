@@ -60,6 +60,8 @@ metadata: movies
 #
 # ignore stuff
 exclude:
+  - api/
+  - vercel.json
   - vendor/
   - vendor/bundle/
   - Gemfile

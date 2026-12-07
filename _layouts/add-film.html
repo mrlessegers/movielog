@@ -129,20 +129,10 @@ layout: default
   </form>
 
   <details class="af-help" id="af-settings">
-    <summary>How this works · one-click setup</summary>
-    <p class="mt-3">This site is static, so <strong>Add</strong> files a GitHub issue in <a href="https://github.com/{{ gh_owner }}/{{ gh_repo }}/issues">{{ gh_owner }}/{{ gh_repo }}</a>. A GitHub Action reads the issue and runs <code>scripts/movielog.py</code>. It then commits the change and closes the issue, and the site rebuilds about a minute later. The Action only accepts issues opened by the repository owner.</p>
-    <p>Without a token, <strong>Add</strong> opens a pre-filled GitHub issue in a new tab. Press <em>Create</em> there to submit it. To add with one click, paste a fine-grained personal access token below. Limit it to this repository, with <em>Issues: read and write</em> as its only permission. The token is kept only in this browser (localStorage) and is sent only to api.github.com.</p>
-    <div class="input-group">
-      <input id="af-token" type="password" class="form-control" placeholder="github_pat_…" autocomplete="off" aria-label="GitHub token">
-      <button class="btn btn-outline-secondary" type="button" id="af-token-save">Save</button>
-      <button class="btn btn-outline-secondary" type="button" id="af-token-clear">Forget</button>
-    </div>
-    <div class="mt-2" id="af-token-state"></div>
-    <div class="form-check mt-3">
-      <input class="form-check-input" type="checkbox" id="af-admin">
-      <label class="form-check-label" for="af-admin">Show the Edit buttons and the Add link in this browser</label>
-    </div>
-    <p class="small text-muted mt-1">Visitors don’t see Edit buttons. Saving a token turns them on here. Hiding them is only tidiness: even someone who finds this page can’t change anything, because the Action ignores issues from anyone but the owner.</p>
+    <summary>How this works</summary>
+    <p class="mt-3">This site is static, so a change is filed as a GitHub issue in <a href="https://github.com/{{ gh_owner }}/{{ gh_repo }}/issues">{{ gh_owner }}/{{ gh_repo }}</a>. A GitHub Action reads the issue and runs <code>scripts/movielog.py</code>. It then commits the change and closes the issue, and the site rebuilds about a minute later. The Action only accepts issues opened by the repository owner.</p>
+    <p>When you’re <a href="{{ '/login.html' | relative_url }}">logged in</a>, <strong>Add</strong> and <strong>Save changes</strong> send the change straight away. Otherwise they open a pre-filled GitHub issue in a new tab, which only does anything if you’re signed in to GitHub as the owner.</p>
+    <div id="af-login-state"></div>
   </details>
 
   <datalist id="af-known"></datalist>
@@ -153,7 +143,8 @@ layout: default
 
 <script>
 (function () {
-  var OWNER = {{ gh_owner | jsonify }}, REPO = {{ gh_repo | jsonify }}, TOKEN_KEY = 'movielog-gh-token';
+  var OWNER = {{ gh_owner | jsonify }}, REPO = {{ gh_repo | jsonify }};
+  var API = '/api', LOGIN_URL = {{ '/login.html' | relative_url | jsonify }};
   var LOG = [{% for f in films %}[{{ f.title | jsonify }},{{ f.date | default: "" | jsonify }}]{% unless forloop.last %},{% endunless %}{% endfor %}];
   var WANT = [{% for f in site.data.watchlist %}[{{ f.title | jsonify }},{{ f.year | default: "" | jsonify }}]{% unless forloop.last %},{% endunless %}{% endfor %}];
 
@@ -376,21 +367,22 @@ layout: default
   $('af-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var d = collect(), err = validate(d); if (err) return status(esc(err));
-    var is = issue(d), token = localStorage.getItem(TOKEN_KEY);
-    if (token && d.action === 'set-image' && !d.image) return status('Paste a photo link. Dragging a photo into the issue only works without a saved token, because Add then opens GitHub for you.');
-    if (!token) {
+    var is = issue(d);
+    if (ADMIN && d.action === 'set-image' && !d.image) return status('Paste a photo link. To drag in a photo file instead, log out and use the GitHub issue.');
+    if (!ADMIN) {
       window.open('https://github.com/' + OWNER + '/' + REPO + '/issues/new?title=' + encodeURIComponent(is.title) + '&body=' + encodeURIComponent(is.body), '_blank', 'noopener');
-      return status('Opened a pre-filled issue on GitHub. Press <strong>Create</strong> there. The film shows up on the site a minute or two later.');
+      return status('Opened a pre-filled issue on GitHub. Press <strong>Create</strong> there. The film shows up on the site a minute or two later. <a href="' + LOGIN_URL + '">Log in</a> to skip this step.');
     }
     $('af-submit').disabled = true; status('Sending…');
-    fetch('https://api.github.com/repos/' + OWNER + '/' + REPO + '/issues', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+    fetch(API + '/submit', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(is)
-    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
       .then(function (res) {
-        if (!res.ok) throw new Error(res.status + ' ' + (res.j && res.j.message || ''));
-        status('Sent as <a href="' + esc(res.j.html_url) + '" target="_blank" rel="noopener">issue #' + res.j.number + '</a>. “' + esc(d.title) + '” will ' + (EDIT ? 'update' : 'be on the site') + ' in a minute or two.');
+        if (res.status === 401) { setAdmin(false); throw new Error('your login has expired. <a href="' + LOGIN_URL + '">Log in again</a>'); }
+        if (!res.ok) throw new Error(esc(res.j.error || ('error ' + res.status)));
+        status('Sent as <a href="' + esc(res.j.html_url) + '" target="_blank" rel="noopener">issue #' + esc(res.j.number) + '</a>. “' + esc(d.title) + '” will ' + (EDIT ? 'update' : 'be on the site') + ' in a minute or two.');
         if (EDIT) { EDIT.orig = current(); return; }
         $('af-form').reset(); rating = null; setMode(mode);
         $('af-stars').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
@@ -398,33 +390,24 @@ layout: default
         $('af-dup').textContent = '';
         $('af-preview').classList.add('d-none');
       })
-      .catch(function (err) { status('GitHub refused: ' + esc(err.message) + '. Check the token in the setup section below, or use <em>Copy command instead</em>.'); })
+      .catch(function (err) { status('Not sent: ' + err.message + '. You can also use <em>Copy command instead</em>.'); })
       .then(function () { $('af-submit').disabled = false; });
   });
 
-  // token settings
-  var ADMIN_KEY = 'movielog-admin';
-  function paintToken() {
-    var has = !!localStorage.getItem(TOKEN_KEY), on = has || localStorage.getItem(ADMIN_KEY) === '1';
-    $('af-token-state').textContent = has ? 'A token is saved in this browser: Add files the issue directly.' : 'No token saved: Add opens GitHub in a new tab.';
-    $('af-admin').checked = on; $('af-admin').disabled = has;
+  // login state: the hint cookie is set by /api/login; /api/session confirms it with the server
+  var ADMIN = /(?:^|;\s*)ml_admin=1/.test(document.cookie);
+  function setAdmin(on) {
+    ADMIN = on;
     document.documentElement.classList.toggle('ml-admin', on);
+    $('af-login-state').innerHTML = on ? 'You’re logged in: changes go straight to GitHub. <a href="' + LOGIN_URL + '">Log out</a>'
+                                       : 'You’re not logged in. <a href="' + LOGIN_URL + '">Log in</a>';
   }
-  // A token is saved only after GitHub confirms it belongs to the repository owner.
-  $('af-token-save').addEventListener('click', function () {
-    var t = $('af-token').value.trim(); if (!t) return;
-    $('af-token-state').textContent = 'Checking the token with GitHub…';
-    fetch('https://api.github.com/user', { headers: { 'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json' } })
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error(r.status === 401 ? 'GitHub doesn’t recognise this token' : 'GitHub answered ' + r.status)); })
-      .then(function (u) {
-        if (String(u.login).toLowerCase() !== String(OWNER).toLowerCase()) throw new Error('this token belongs to ' + u.login + ', not ' + OWNER);
-        localStorage.setItem(TOKEN_KEY, t); $('af-token').value = ''; paintToken();
-      })
-      .catch(function (err) { $('af-token-state').textContent = 'Not saved: ' + err.message + '.'; });
-  });
-  $('af-token-clear').addEventListener('click', function () { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(ADMIN_KEY); paintToken(); });
-  $('af-admin').addEventListener('change', function () { if (this.checked) localStorage.setItem(ADMIN_KEY, '1'); else localStorage.removeItem(ADMIN_KEY); paintToken(); });
-  paintToken();
+  setAdmin(ADMIN);
+  fetch(API + '/session', { credentials: 'same-origin', cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+    .then(function (s) { setAdmin(!!s.admin); }, function () {});
+  // the old one-click setup kept a GitHub token in this browser; it's no longer used
+  try { localStorage.removeItem('movielog-gh-token'); localStorage.removeItem('movielog-admin'); } catch (e) {}
 
   // ?title=…&year=…&mode=want prefill (e.g. from a bookmarklet)
   var p = new URLSearchParams(location.search);
