@@ -7,7 +7,7 @@
 {%- assign items = site.data[site.metadata] | where_exp: 'item','item.objectid' | where_exp: 'item','item.parentid == nil' -%}
 {% endif %}
 {%- assign fields = site.data.config-browse -%}
-{%- assign wl = site.data.watchlist -%}
+{%- assign wl = site.data.watchlist | where_exp: 'f', "f.type != 'tv'" -%}
 <script>
 
 /* add items */
@@ -19,6 +19,10 @@ var items = [
 /* watchlist films, mapped onto the same fields as the log (creator, date, location; "watched" holds the date added) */
 var wantItems = [
     {% for f in wl %}{ "want":true, "title":{{ f.title | strip | jsonify }}, "format":{% if f.image and f.image != "" %}"image/jpeg"{% else %}""{% endif %}, "filename":{{ f.image | default: "" | jsonify }}, "creator":{{ f.director | default: "" | jsonify }}, "date":{{ f.year | default: "" | jsonify }}, "location":{{ f.country | default: "" | jsonify }}, "watched":{{ f.added | default: "" | jsonify }}, "runtime":{{ f.runtime | default: "" | jsonify }}, "note":{{ f.note | default: "" | jsonify }}, "lb":{{ f.letterboxd_url | default: "" | jsonify }}, "mubi":{{ f.mubi_url | default: "" | jsonify }}, "tmdb":{{ f.tmdb_id | default: "" | jsonify }} }{% unless forloop.last %},{% endunless %}{% endfor %}
+];
+/* series and episodes watched (_data/tv.csv): a section of their own, not counted as films */
+var tvItems = [
+    {% for f in site.data.tv %}{ "tv":true, "id":{{ f.objectid | jsonify }}, "title":{{ f.title | strip | jsonify }}, "format":{{ f.format | default: "" | jsonify }}, "filename":{{ f.filename | default: "" | jsonify }}, "creator":{{ f.creator | default: "" | jsonify }}, "date":{{ f.date | default: "" | jsonify }}, "location":{{ f.location | default: "" | jsonify }}, "stars":{{ f.stars | default: "" | jsonify }}, "rating":{{ f.rating | default: "" | jsonify }}, "watched":{{ f.watched | default: "" | jsonify }}, "subject":{{ f.subject | default: "" | jsonify }}, "runtime":{{ f.runtime | default: "" | jsonify }} }{% unless forloop.last %},{% endunless %}{% endfor %}
 ];
 var logItems = items;
 
@@ -35,7 +39,7 @@ function editHref(obj) {
                     : EDIT_URL + '?edit=log&id=' + encodeURIComponent(obj.id) + '&title=' + encodeURIComponent(obj.title);
 }
 function makeCard(obj, idx) {
-    var itemHref = obj.want ? wantHref(obj) : "{{ '/item.html' | relative_url | append: '?id=' }}" + obj.link;
+    var itemHref = obj.want ? wantHref(obj) : obj.tv ? "{{ '/tv.html' | relative_url }}#" + obj.id : "{{ '/item.html' | relative_url | append: '?id=' }}" + obj.link;
     var filter = function (v, label) { return '<a class="browse-facet" href="#' + encodeURIComponent(v) + '" title="Show films matching ' + esc(v) + '">' + esc(label || v) + '</a>'; };
     var still = obj.format.includes("image")
         ? '<img class="film-still lazyload" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 9%27%3E%3C/svg%3E" data-src="' + esc(obj.filename.replace('size=800x', 'size=400x')) + '" alt="">'
@@ -61,7 +65,7 @@ function makeCard(obj, idx) {
         card += '<div class="film-card-acts admin-only"><button type="button" data-cmd="watched" data-i="' + idx + '" title="Copy the command that logs this film as watched">Watched</button> ' +
             '<button type="button" data-cmd="unwant" data-i="' + idx + '" title="Copy the command that takes this film off the watchlist">Remove</button> ' +
             '<a class="film-card-edit" href="' + esc(editHref(obj)) + '">Edit</a></div>';
-    } else {
+    } else if (!obj.tv) {
         card += '<div class="film-card-acts admin-only"><a class="film-card-edit" href="' + esc(editHref(obj)) + '" title="Edit this film’s details">Edit</a></div>';
     }
     return card + '</li>';
@@ -81,7 +85,7 @@ function filterItems(arr,q) {
         for (var i = 0, len = arr.length; i < len; i++) {
             var val = "";
             for (var k in arr[i]) { 
-                if (k != "img" && k != "want" && k != "runtime" && k != "rating") { val += arr[i][k] + " "; }
+                if (k != "img" && k != "want" && k != "tv" && k != "runtime" && k != "rating") { val += arr[i][k] + " "; }
             }
             if(val.toUpperCase().indexOf(q) != -1){
                 filteredItems.push(arr[i]);
@@ -89,7 +93,7 @@ function filterItems(arr,q) {
         }
     }
     // add number 
-    document.querySelector("#numberOf").innerHTML = '<strong>' + filteredItems.length.toLocaleString() + '</strong>' + (q ? ' of ' + items.length.toLocaleString() : '') + (view === 'watchlist' ? ' films to see' : ' films') + (q ? ' matching “' + esc(q.toLowerCase()) + '”' : '');
+    document.querySelector("#numberOf").innerHTML = '<strong>' + filteredItems.length.toLocaleString() + '</strong>' + (q ? ' of ' + items.length.toLocaleString() : '') + { log: ' films', watchlist: ' films to see', tv: ' TV entries' }[view] + (q ? ' matching “' + esc(q.toLowerCase()) + '”' : '');
     
     // add stuff, make cards first in giant var, then add all at once to speed things up
     var cards = "";
@@ -122,13 +126,15 @@ function shuffle(array) {
 /* randomize items once at page load */
 shuffle(logItems);
 shuffle(wantItems);
+shuffle(tvItems);
 
-/* Log | Watchlist view, kept in ?view= so #filters keep working */
-var view = new URLSearchParams(location.search).get('view') === 'watchlist' ? 'watchlist' : 'log';
+/* Log | TV | Watchlist view, kept in ?view= so #filters keep working */
+var view = new URLSearchParams(location.search).get('view');
+if (view !== 'watchlist' && view !== 'tv') view = 'log';
 var headingEl = document.querySelector('#browseHeading');
-var HEADINGS = { log: headingEl ? headingEl.textContent : '', watchlist: 'Films I still want to see' };
+var HEADINGS = { log: headingEl ? headingEl.textContent : '', watchlist: 'Films I still want to see', tv: 'Series and episodes I have watched' };
 function applyView() {
-    items = view === 'watchlist' ? wantItems : logItems;
+    items = { log: logItems, watchlist: wantItems, tv: tvItems }[view];
     document.querySelectorAll('.browse-view').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.view === view)); });
     document.querySelectorAll('[data-log-only]').forEach(function (el) { el.classList.toggle('d-none', view === 'watchlist'); });
     document.querySelectorAll('.sort-label').forEach(function (el) { el.textContent = view === 'watchlist' ? el.dataset.want : el.dataset.log; });
@@ -163,7 +169,7 @@ document.querySelectorAll('.browse-view').forEach(function (b) {
         if (b.dataset.view === view) return;
         view = b.dataset.view;
         var url = new URL(location.href);
-        if (view === 'watchlist') url.searchParams.set('view', 'watchlist'); else url.searchParams.delete('view');
+        if (view !== 'log') url.searchParams.set('view', view); else url.searchParams.delete('view');
         history.replaceState(null, '', url);
         applyView();
         if (view === 'watchlist' && sortState.field === 'stars') { sortState = { field: 'random', desc: false }; saveSort(); }

@@ -5,7 +5,7 @@
     <h2 class="card-title h5">The log</h2>
     <p class="card-text mb-1"><strong>{{ films | size }}</strong> films watched</p>
     <p class="card-text mb-1"><strong>{{ five }}</strong> rated ★★★★★</p>
-    <p class="card-text"><strong>{{ site.data.watchlist | size }}</strong> on the <a href="{{ '/watchlist.html' | relative_url }}">watchlist</a></p>
+    <p class="card-text"><strong>{%- assign want_films = site.data.watchlist | where_exp: 'f', "f.type != 'tv'" -%}{{ want_films.size }}</strong> on the <a href="{{ '/watchlist.html' | relative_url }}">watchlist</a></p>
     <a class="btn btn-sm btn-outline-secondary" href="{{ '/data.html' | relative_url }}">View table</a>
   </div>
 </div>

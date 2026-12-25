@@ -1,5 +1,5 @@
 ---
-# Watchlist: films still to see, from _data/watchlist.csv
+# Watchlist: films and series still to see, from _data/watchlist.csv (series have type "tv")
 layout: default
 ---
 {%- assign wl = site.data.watchlist -%}
@@ -49,8 +49,8 @@ layout: default
   <div class="row g-4 align-items-end mb-4">
     <div class="col-lg-6">
       <p class="eyebrow mb-1">Watchlist</p>
-      <h1 class="mb-2">Films to see</h1>
-      <p class="lede mb-0">What I mean to watch next. Once I log a film as watched it moves into the <a href="{{ '/browse.html' | relative_url }}">log</a>.</p>
+      <h1 class="mb-2" id="wl-h1">Films to see</h1>
+      <p class="lede mb-0">What I mean to watch next. Once I watch a film it moves into the <a href="{{ '/browse.html' | relative_url }}">log</a>, and a series to the <a href="{{ '/tv.html' | relative_url }}">TV page</a>.</p>
     </div>
     <div class="col-lg-6">
       <dl class="wl-stats" id="wl-stats"></dl>
@@ -64,7 +64,11 @@ layout: default
       <input id="wl-q" type="search" class="form-control" placeholder="Filter by title, director, country or note…">
     </div>
     <div class="wl-controls">
-      <div class="wl-chips" role="group" aria-label="Length">
+      <div class="wl-chips" role="group" aria-label="Show">
+        <button type="button" data-kind="film" aria-pressed="true">Films</button>
+        <button type="button" data-kind="tv" aria-pressed="false">TV</button>
+      </div>
+      <div class="wl-chips" id="wl-len" role="group" aria-label="Length">
         <button type="button" data-len="" aria-pressed="true">Any length</button>
         <button type="button" data-len="short" aria-pressed="false">Shorts</button>
         <button type="button" data-len="feature" aria-pressed="false">Features</button>
@@ -92,6 +96,7 @@ layout: default
     <p class="meta-section-title mb-1">Managing the list</p>
     <p class="mb-0">The site is read-only; changes are made with the script in the repository, then committed. On each card, <strong>Watched</strong> and <strong>Remove</strong> copy the right command.</p>
 <pre>python3 scripts/movielog.py want "Sátántangó" --year 1994 --note "clear a Sunday"
+python3 scripts/movielog.py want "Carrie" --year 2026 --type tv
 python3 scripts/movielog.py watched "Sátántangó" --year 1994 --rating 4.5
 python3 scripts/movielog.py unwant "Sátántangó" --year 1994
 TMDB_API_KEY=… python3 scripts/movielog.py enrich --watchlist     # directors, countries, stills</pre>
@@ -100,31 +105,45 @@ TMDB_API_KEY=… python3 scripts/movielog.py enrich --watchlist     # directors,
 
 <script>
 (function () {
-  var WL = [{% for f in wl %}{"title":{{ f.title | jsonify }},"year":{{ f.year | default: "" | jsonify }},"director":{{ f.director | default: "" | jsonify }},"country":{{ f.country | default: "" | jsonify }},"runtime":{{ f.runtime | default: "" | jsonify }},"added":{{ f.added | default: "" | jsonify }},"note":{{ f.note | default: "" | jsonify }},"lb":{{ f.letterboxd_url | default: "" | jsonify }},"mubi":{{ f.mubi_url | default: "" | jsonify }},"tmdb":{{ f.tmdb_id | default: "" | jsonify }},"image":{{ f.image | default: "" | jsonify }}}{% unless forloop.last %},{% endunless %}{% endfor %}];
+  var WL = [{% for f in wl %}{"title":{{ f.title | jsonify }},"year":{{ f.year | default: "" | jsonify }},"director":{{ f.director | default: "" | jsonify }},"country":{{ f.country | default: "" | jsonify }},"runtime":{{ f.runtime | default: "" | jsonify }},"added":{{ f.added | default: "" | jsonify }},"note":{{ f.note | default: "" | jsonify }},"lb":{{ f.letterboxd_url | default: "" | jsonify }},"mubi":{{ f.mubi_url | default: "" | jsonify }},"tmdb":{{ f.tmdb_id | default: "" | jsonify }},"image":{{ f.image | default: "" | jsonify }},"kind":{% if f.type == "tv" %}"tv"{% else %}"film"{% endif %}}{% unless forloop.last %},{% endunless %}{% endfor %}];
   if (!WL.length) return;
+  var NOUN = { film: ['film', 'films'], tv: ['series', 'series'] };
   var EDIT_URL = {{ '/add-film.html' | relative_url | jsonify }};
   var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
   var fold = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
   var mins = function (f) { return parseInt(f.runtime, 10) || 0; };
-  var state = { q: '', len: '', group: '', sort: 'added' };
+  var state = { kind: location.hash === '#tv' ? 'tv' : 'film', q: '', len: '', group: '', sort: 'added' };
 
   function dur(m) { if (!m) return ''; var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : m + ' min'; }
   function added(d) { var m = /^(\d{4})-(\d{2})/.exec(d || ''); return m ? MONTHS[m[2] - 1] + ' ' + m[1] : ''; }
 
-  // stats strip
-  var total = WL.reduce(function (n, f) { return n + mins(f); }, 0);
-  var years = WL.map(function (f) { return parseInt(f.year, 10); }).filter(Boolean).sort(function (a, b) { return a - b; });
-  var since = WL.map(function (f) { return f.added; }).filter(Boolean).sort()[0] || '';
-  $('wl-stats').innerHTML =
-    '<div class="stat"><dt>To see</dt><dd>' + WL.length + '</dd></div>' +
-    '<div class="stat"><dt>Running time</dt><dd>' + Math.round(total / 60) + ' h</dd></div>' +
-    '<div class="stat"><dt>Oldest film</dt><dd>' + (years[0] || '—') + '</dd></div>' +
-    '<div class="stat"><dt>Listed since</dt><dd>' + (since.slice(0, 4) || '—') + '</dd></div>';
+  var inKind = function (f) { return f.kind === state.kind; };
+  var count = function (n) { return n + ' ' + NOUN[state.kind][n === 1 ? 0 : 1]; };
+
+  // heading, Films/TV buttons and stats strip for the section on show
+  function section() {
+    var all = WL.filter(inKind), tv = state.kind === 'tv';
+    $('wl-h1').textContent = tv ? 'Series to see' : 'Films to see';
+    $('wl-len').classList.toggle('d-none', tv);
+    document.querySelectorAll('[data-kind]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.kind === state.kind));
+      b.textContent = (b.dataset.kind === 'tv' ? 'TV' : 'Films') + ' · ' + WL.filter(function (f) { return f.kind === b.dataset.kind; }).length;
+    });
+    var total = all.reduce(function (n, f) { return n + mins(f); }, 0);
+    var years = all.map(function (f) { return parseInt(f.year, 10); }).filter(Boolean).sort(function (a, b) { return a - b; });
+    var since = all.map(function (f) { return f.added; }).filter(Boolean).sort()[0] || '';
+    $('wl-stats').innerHTML =
+      '<div class="stat"><dt>To see</dt><dd>' + all.length + '</dd></div>' +
+      '<div class="stat"><dt>Running time</dt><dd>' + Math.round(total / 60) + ' h</dd></div>' +
+      '<div class="stat"><dt>Oldest ' + NOUN[state.kind][0] + '</dt><dd>' + (years[0] || '—') + '</dd></div>' +
+      '<div class="stat"><dt>Listed since</dt><dd>' + (since.slice(0, 4) || '—') + '</dd></div>';
+  }
 
   function passes(f) {
     var m = mins(f);
+    if (!inKind(f)) return false;
     if (state.len === 'short' && !(m && m < 45)) return false;
     if (state.len === 'feature' && !(m >= 45 && m < 150)) return false;
     if (state.len === 'long' && !(m >= 150)) return false;
@@ -170,14 +189,14 @@ TMDB_API_KEY=… python3 scripts/movielog.py enrich --watchlist     # directors,
   function render() {
     document.querySelectorAll('[data-len]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.len === state.len)); });
     var list = WL.map(function (f, i) { f._i = i; return f; }).filter(passes).sort(SORTS[state.sort]);
-    $('wl-count').innerHTML = '<strong>' + list.length + '</strong> of ' + WL.length + ' films';
-    if (!list.length) { $('wl-main').innerHTML = '<p class="py-5 text-center text-muted">Nothing matches. Clear the filter or pick another length.</p>'; return; }
+    $('wl-count').innerHTML = '<strong>' + list.length + '</strong> of ' + count(WL.filter(inKind).length);
+    if (!list.length) { $('wl-main').innerHTML = '<p class="py-5 text-center text-muted">Nothing matches. ' + (state.kind === 'tv' ? 'Clear the filter.' : 'Clear the filter or pick another length.') + '</p>'; return; }
     var groups = {}, order = [];
     list.forEach(function (f) { var k = groupKey(f); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(f); });
     if (state.group) order.sort(function (a, b) { return state.sort.indexOf('asc') > 0 ? a.localeCompare(b) : b.localeCompare(a); });
     $('wl-main').innerHTML = order.map(function (k) {
       var g = groups[k], m = g.reduce(function (n, f) { return n + mins(f); }, 0);
-      return '<section class="wl-group">' + (k ? '<header><h2>' + esc(state.group === 'added' ? 'Added in ' + k : k) + '</h2><span>' + g.length + ' films' + (m ? ' · ' + dur(m) : '') + '</span></header>' : '') +
+      return '<section class="wl-group">' + (k ? '<header><h2>' + esc(state.group === 'added' ? 'Added in ' + k : k) + '</h2><span>' + count(g.length) + (m ? ' · ' + dur(m) : '') + '</span></header>' : '') +
         '<ul class="wl-grid">' + g.map(function (f) { return card(f, f._i); }).join('') + '</ul></section>';
     }).join('');
   }
@@ -194,9 +213,16 @@ TMDB_API_KEY=… python3 scripts/movielog.py enrich --watchlist     # directors,
     (navigator.clipboard ? navigator.clipboard.writeText(cmd) : Promise.reject()).then(function () { toast(done); }, function () { window.prompt('Copy this command:', cmd); });
   });
   document.querySelectorAll('[data-len]').forEach(function (b) { b.addEventListener('click', function () { state.len = b.dataset.len; render(); }); });
+  function show(kind) { state.kind = kind; state.len = ''; section(); render(); }
+  document.querySelectorAll('[data-kind]').forEach(function (b) { b.addEventListener('click', function () {
+    history.replaceState(null, '', b.dataset.kind === 'tv' ? '#tv' : location.pathname + location.search);
+    show(b.dataset.kind);
+  }); });
+  window.addEventListener('hashchange', function () { show(location.hash === '#tv' ? 'tv' : 'film'); });
   var t; $('wl-q').addEventListener('input', function (e) { clearTimeout(t); t = setTimeout(function () { state.q = e.target.value.trim(); render(); }, 150); });
   $('wl-group').addEventListener('change', function (e) { state.group = e.target.value; render(); });
   $('wl-sort').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+  section();
   render();
 })();
 </script>

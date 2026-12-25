@@ -9,7 +9,7 @@ layout: default
   .tv-group > header h2 { margin: 0; font-size: 1.6rem; }
   .tv-group > header span, .tv-date { font-family: var(--font-mono); font-size: .76rem; color: var(--ink-faint); }
   .tv-list { list-style: none; margin: 0; padding: 0; }
-  .tv-list li { display: grid; grid-template-columns: 7.5rem 1fr; gap: .25rem 1rem; padding: .7rem 0; border-bottom: 1px solid var(--rule); }
+  .tv-list li { scroll-margin-top: 5rem; display: grid; grid-template-columns: 7.5rem 1fr; gap: .25rem 1rem; padding: .7rem 0; border-bottom: 1px solid var(--rule); }
   .tv-title { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; line-height: 1.25; }
   .tv-by { color: var(--ink-soft); font-size: .95rem; }
   .tv-tags { font-family: var(--font-mono); font-size: .68rem; color: var(--ink-faint); margin-left: .4rem; }
@@ -20,7 +20,7 @@ layout: default
 <div class="container py-4">
   <p class="eyebrow mb-1">TV</p>
   <h1 class="mb-2">Series and episodes</h1>
-  <p class="lede mb-4">What I've watched that isn't a film. {{ tv.size }} {% if tv.size == 1 %}entry{% else %}entries{% endif %}, kept out of the film totals.</p>
+  <p class="lede mb-4">What I've watched that isn't a film. {{ tv.size }} {% if tv.size == 1 %}entry{% else %}entries{% endif %}, kept out of the film totals.{% assign want_tv = site.data.watchlist | where: 'type', 'tv' %}{% if want_tv.size > 0 %} <a href="{{ '/watchlist.html#tv' | relative_url }}">{{ want_tv.size }} more on the watchlist</a>.{% endif %}</p>
 
   {%- assign years = tv | map: 'watched' | join: '|' | split: '|' -%}
   {%- assign ylist = '' -%}
@@ -34,7 +34,7 @@ layout: default
     <header><h2>{{ y }}</h2><span>{{ items.size }} {% if items.size == 1 %}entry{% else %}entries{% endif %}</span></header>
     <ul class="tv-list">
       {%- for f in items -%}
-      <li>
+      <li id="{{ f.objectid }}">
         <span class="tv-date">{{ f.watched | date: '%-d %b %Y' }}</span>
         <div>
           <div class="tv-title">{{ f.title }}{% if f.stars and f.stars != '' %} <span class="stars" aria-label="{{ f.rating }} out of 5">{{ f.stars }}</span>{% endif %}</div>

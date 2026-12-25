@@ -10,4 +10,4 @@ permalink: /data.html
 
 ## Every film, in a table
 
-Sort any column, or search to narrow the list. The **CSV** and **Excel** buttons download what you see; **Download data** has the complete log as CSV and JSON.
+Sort any column, or search to narrow the list. The **CSV** and **Excel** buttons download what you see; **Download data** has the complete log as CSV and JSON. Series and episodes are in [their own table below](#tv).

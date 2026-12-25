@@ -61,6 +61,10 @@ layout: default
           <span class="input-group-text" id="af-runtime-unit">min</span>
         </div>
       </div>
+      <div class="col-sm-6 d-none" data-only="want">
+        <label for="af-type" class="form-label">Film or TV</label>
+        <select id="af-type" class="form-select"><option value="">Film</option><option value="tv">TV series</option></select>
+      </div>
       <div class="col-sm-6" data-only="watched want edit-log edit-want">
         <label for="af-director" class="form-label">Director</label>
         <input id="af-director" class="form-control" placeholder="Separate several with ;">
@@ -297,7 +301,10 @@ layout: default
       if (v('af-tags')) d.tags = v('af-tags');
       if (v('af-review')) d.review = v('af-review');
       if (v('af-logged')) d.logged_on = v('af-logged');
-    } else if (v('af-note')) d.note = v('af-note');
+    } else {
+      if (v('af-type')) d.type = v('af-type');
+      if (v('af-note')) d.note = v('af-note');
+    }
     return d;
   }
   function validate(d) {
@@ -340,7 +347,7 @@ layout: default
     }
     var map = d.action === 'watched'
       ? [['year', 'year'], ['rating', 'rating'], ['date', 'date'], ['director', 'director'], ['country', 'country'], ['runtime', 'runtime'], ['tags', 'tags'], ['review', 'review'], ['url', 'url'], ['image', 'image'], ['logged_on', 'logged-on'], ['tmdb', 'tmdb'], ['mubi', 'mubi']]
-      : [['year', 'year'], ['director', 'director'], ['runtime', 'runtime'], ['note', 'note'], ['url', 'url'], ['image', 'image'], ['tmdb', 'tmdb'], ['mubi', 'mubi']];
+      : [['type', 'type'], ['year', 'year'], ['director', 'director'], ['runtime', 'runtime'], ['note', 'note'], ['url', 'url'], ['image', 'image'], ['tmdb', 'tmdb'], ['mubi', 'mubi']];
     map.forEach(function (p) { if (d[p[0]] != null && d[p[0]] !== '') c += ' --' + p[1] + ' ' + q(d[p[0]]); });
     return c;
   }
@@ -413,6 +420,7 @@ layout: default
   var p = new URLSearchParams(location.search);
   if (p.get('edit')) return startEdit(p);
   if (p.get('mode') === 'want' || p.get('mode') === 'set-image') setMode(p.get('mode'));
+  if (p.get('type') === 'tv') $('af-type').value = 'tv';
   if (p.get('title')) $('af-title').value = p.get('title');
   if (p.get('year')) $('af-year').value = p.get('year');
   checkDup();
