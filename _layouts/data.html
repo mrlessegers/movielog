@@ -20,3 +20,20 @@ custom-foot: js/table-js.html
         </thead>
     </table>
 </div>
+
+<section id="tv" class="mt-5" style="scroll-margin-top: 5rem">
+    <h2>TV, in a table</h2>
+    <p>Series and episodes I've watched, kept apart from the films and their totals.</p>
+    <div class="table-responsive-md">
+        <table id="tv-table" class="table table-striped" style="width:100%">
+            <thead>
+                <tr>{% for f in site.data.config-table %}<th scope="col">{{ f.display_name }}</th>{% endfor %}</tr>
+            </thead>
+            <tbody>
+                {%- for t in site.data.tv %}
+                <tr>{% for f in site.data.config-table %}<td>{% if f.field == 'title' %}<a href="{{ '/tv.html#' | append: t.objectid | relative_url }}">{{ t.title | escape }}</a>{% else %}{{ t[f.field] | escape }}{% endif %}</td>{% endfor %}</tr>
+                {%- endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>

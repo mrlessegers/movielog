@@ -32,7 +32,7 @@ layout: default
       <p class="lede">Every film I have watched since 2008, with my ratings and reviews, gathered from MUBI and Letterboxd into one place.</p>
       <a class="link-arrow" href="{{ '/about.html' | relative_url }}">Read more about the log &rarr;</a>
       <span class="mx-2 text-muted">&middot;</span>
-      <a class="link-arrow" href="{{ '/watchlist.html' | relative_url }}">{{ site.data.watchlist | size }} on the watchlist &rarr;</a>
+      <a class="link-arrow" href="{{ '/watchlist.html' | relative_url }}">{%- assign want_films = site.data.watchlist | where_exp: 'f', "f.type != 'tv'" -%}{{ want_films.size }} on the watchlist &rarr;</a>
     </div>
     <div class="col-lg-5">
       <dl class="stats">

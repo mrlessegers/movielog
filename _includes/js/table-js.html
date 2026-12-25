@@ -28,5 +28,12 @@ $(document).ready( function () {
         // sort based on the second column
         order: [[ 1, "asc" ]]
     });
+    // TV table: rows are already in the page (see _layouts/data.html)
+    $('#tv-table').DataTable( {
+        "paging": false,
+        dom: 'B<"row mt-2"<"col-md-12"f>>t<"row"<"col-md-12"i>>',
+        buttons: [ { extend: 'excelHtml5', title: 'TV' }, { extend: 'csvHtml5', title: 'TV' } ],
+        order: [[ {% for f in site.data.config-table %}{% if f.field == 'watched' %}{{ forloop.index0 }}{% endif %}{% endfor %}, "desc" ]]
+    });
 });
 </script>

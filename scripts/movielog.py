@@ -3,7 +3,8 @@
 
 Data lives in two CSV files that CollectionBuilder reads:
   _data/movies.csv     films you have watched (the collection)
-  _data/watchlist.csv  films you want to watch
+  _data/watchlist.csv  films (and, with type "tv", series) you want to watch
+  _data/tv.csv         series and episodes you have watched
 
 Commands (run from the repo root):
   python3 scripts/movielog.py import-mubi imports/mubi-ratings.csv
@@ -38,6 +39,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MOVIES = os.path.join(ROOT, "_data", "movies.csv")
 WATCHLIST = os.path.join(ROOT, "_data", "watchlist.csv")
+TV = os.path.join(ROOT, "_data", "tv.csv")   # series watched; same columns as movies.csv
 
 MOVIE_FIELDS = [
     "objectid", "title", "creator", "date", "location", "rating", "stars",
@@ -48,7 +50,7 @@ MUBI_STILL = "https://images.mubicdn.net/images/film/{}/image-w1280.jpg?size=800
 
 WATCH_FIELDS = [
     "title", "year", "director", "added", "note", "letterboxd_url", "mubi_url", "tmdb_id",
-    "country", "runtime", "image",
+    "country", "runtime", "image", "type",       # type: "tv" for a series, empty for a film
 ]
 
 
@@ -593,9 +595,10 @@ def cmd_want(args):
     store.watchlist.append({"title": args.title, "year": args.year or "", "director": args.director or "",
                             "added": dt.date.today().isoformat(), "note": args.note or "",
                             "letterboxd_url": args.url or "", "mubi_url": args.mubi or "", "tmdb_id": tmdb_ref(args.tmdb) if args.tmdb else "",
-                            "runtime": _minutes(args.runtime), "image": args.image or ""})
+                            "runtime": _minutes(args.runtime), "image": args.image or "",
+                            "type": "tv" if args.type == "tv" else ""})
     store.save()
-    print(f"Added “{args.title}” to the watchlist ({len(store.watchlist)} films).")
+    print(f"Added “{args.title}” to the {'TV ' if args.type == 'tv' else ''}watchlist ({len(store.watchlist)} titles).")
 
 
 def cmd_unwant(args):
@@ -608,9 +611,33 @@ def cmd_unwant(args):
     print(f"Removed “{hit['title']}” from the watchlist.")
 
 
+def _watched_series(store, wl, args):
+    """Move a series from the watchlist to the TV page's list (_data/tv.csv), outside the film log."""
+    shows = read_csv(TV, MOVIE_FIELDS)
+    row = {k: "" for k in MOVIE_FIELDS}
+    rating = args.rating if args.rating is not None else ""
+    image = args.image or wl["image"]
+    row.update({
+        "objectid": unique_id(shows, wl["title"], wl["year"]), "title": wl["title"], "date": wl["year"],
+        "creator": args.director or wl["director"], "location": args.country or wl["country"],
+        "rating": fmt_rating(rating), "stars": stars(rating), "rated_on": args.date if rating != "" else "",
+        "watched": args.date, "review": args.review or "", "subject": args.tags or "",
+        "format": "image/jpeg" if image else "record", "filename": image,
+        "mubi_url": args.mubi or wl["mubi_url"], "letterboxd_url": args.url or wl["letterboxd_url"],
+        "tmdb_id": tmdb_ref(args.tmdb) if args.tmdb else wl["tmdb_id"],
+        "source": logged_on(args.logged_on) or "movielog", "runtime": _minutes(args.runtime) or wl["runtime"],
+    })
+    store.watchlist.remove(wl)
+    write_csv(TV, [row] + shows, MOVIE_FIELDS)
+    store.save()
+    print(f"Logged “{wl['title']}” on the TV page and removed it from the watchlist.")
+
+
 def cmd_watched(args):
     store = Store()
     wl = find(store.watchlist, args.title, args.year, year_key="year")
+    if wl and wl["type"] == "tv":
+        return _watched_series(store, wl, args)
     year = args.year or (wl["year"] if wl else "")
     rec = {"title": args.title, "date": year, "creator": args.director or (wl["director"] if wl else ""),
            "location": args.country or (wl["country"] if wl else ""), "tmdb_id": wl["tmdb_id"] if wl else "", "rating": args.rating if args.rating is not None else "",
@@ -881,6 +908,8 @@ def _enrich_watchlist(store, key, args):
                 d = chosen = None
                 rejected = []
                 for ref, how, hit in _watchlist_candidates(key, w):
+                    if w["type"] == "tv" and not ref.startswith("tv:"):
+                        continue                      # a series never matches a film of the same name
                     det = _tmdb_details(key, ref)
                     dirs = [c["name"] for c in det.get("credits", {}).get("crew", []) if c.get("job") == "Director"]
                     # a new match must agree with the director we already know (e.g. from MUBI)
@@ -901,7 +930,7 @@ def _enrich_watchlist(store, key, args):
         if d.get("title") and _compact(d["title"]) == _compact(w["title"]) and d["title"] != w["title"]:
             w["title"] = d["title"]               # same title, TMDB's punctuation and casing
         directors = [c["name"] for c in d.get("credits", {}).get("crew", []) if c.get("job") == "Director"]
-        if directors:
+        if directors and not (w["type"] == "tv" and w["director"]):   # keep a series' creator
             w["director"] = join_multi(directors)
         if not w["country"] or args.all:
             w["country"] = _country(d) or w["country"]
@@ -1645,8 +1674,9 @@ def main():
     s.add_argument("export")
     s.set_defaults(func=cmd_import_letterboxd)
 
-    s = sub.add_parser("want", help="add a film to the watchlist")
+    s = sub.add_parser("want", help="add a film or series to the watchlist")
     s.add_argument("title")
+    s.add_argument("--type", choices=["film", "tv"], default="film", help="tv puts it in the TV section")
     s.add_argument("--year")
     s.add_argument("--director")
     s.add_argument("--note")

@@ -17,7 +17,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLAGS = {
     "watched": ["year", "rating", "date", "director", "country", "tags", "review", "url", "image", "runtime", "logged_on", "tmdb", "mubi"],
-    "want": ["year", "director", "note", "url", "image", "runtime", "tmdb", "mubi"],
+    "want": ["type", "year", "director", "note", "url", "image", "runtime", "tmdb", "mubi"],
     "set-image": ["year"],
     "edit": ["year", "id"],
 }

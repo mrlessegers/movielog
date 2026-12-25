@@ -20,13 +20,15 @@ custom-foot: js/browse-js.html
 </div>
 
 {%- assign films = site.data[site.metadata] | where_exp: 'f','f.objectid' -%}
-{%- capture decade_list -%}{% for f in films %}{% assign y = f.date | plus: 0 %}{% if y > 1800 %}{{ y | divided_by: 10 | times: 10 }}s;{% endif %}{% endfor %}{% for f in site.data.watchlist %}{% assign y = f.year | plus: 0 %}{% if y > 1800 %}{{ y | divided_by: 10 | times: 10 }}s;{% endif %}{% endfor %}{%- endcapture -%}
+{%- assign want_films = site.data.watchlist | where_exp: 'f', "f.type != 'tv'" -%}
+{%- capture decade_list -%}{% for f in films %}{% assign y = f.date | plus: 0 %}{% if y > 1800 %}{{ y | divided_by: 10 | times: 10 }}s;{% endif %}{% endfor %}{% for f in want_films %}{% assign y = f.year | plus: 0 %}{% if y > 1800 %}{{ y | divided_by: 10 | times: 10 }}s;{% endif %}{% endfor %}{%- endcapture -%}
 {%- assign decades = decade_list | split: ';' | uniq | sort -%}
 <div class="browse-bar">
     <div class="browse-bar-row" role="group" aria-label="Show">
         <span class="browse-bar-label">Show</span>
         <button type="button" class="browse-pill browse-view" data-view="log" aria-pressed="true">Log · {{ films.size }}</button>
-        <button type="button" class="browse-pill browse-view" data-view="watchlist" aria-pressed="false">Watchlist · {{ site.data.watchlist.size }}</button>
+        <button type="button" class="browse-pill browse-view" data-view="tv" aria-pressed="false">TV · {{ site.data.tv.size }}</button>
+        <button type="button" class="browse-pill browse-view" data-view="watchlist" aria-pressed="false">Watchlist · {{ want_films.size }}</button>
     </div>
     <div class="browse-bar-row" role="group" aria-label="Sort films">
         <span class="browse-bar-label">Sort</span>
