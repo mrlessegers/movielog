@@ -9,7 +9,9 @@ layout: default
   .tl-side .form-check { margin-bottom: .15rem; }
   .tl-side .form-label { color: var(--ink-faint); }
   .tl-count { color: var(--ink-faint); font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: .78em; }
-  .src-m { background: var(--src-m); } .src-l { background: var(--src-l); } .src-b { background: var(--src-b); } .src-o { background: var(--gold); }
+  .src-m { background: var(--src-m); } .src-l { background: var(--src-l); } .src-b { background: var(--src-b); } .src-o { background: var(--gold); } .src-t { background: var(--ink); }
+  .tl-img .src-t { color: var(--paper); }
+  #tl-undated { margin-top: -.6rem; }
   .tl-dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .35rem; vertical-align: baseline; }
   .tl-section { scroll-margin-top: 5rem; margin-bottom: 2.5rem; }
   .tl-section > header { display: flex; align-items: baseline; gap: .75rem; border-bottom: 1px solid var(--ink); margin-bottom: 1rem; padding: .4rem 0 .3rem; position: sticky; top: 3.4rem; background: var(--paper); z-index: 2; }
@@ -57,6 +59,9 @@ layout: default
           <label class="form-check-label" for="tl-src-b"><span class="tl-dot src-b"></span>Both <span class="tl-count" data-src-count="b"></span></label></div>
         <div class="form-check"><input class="form-check-input" type="checkbox" id="tl-src-o" value="o" checked>
           <label class="form-check-label" for="tl-src-o"><span class="tl-dot src-o"></span>Elsewhere <span class="tl-count" data-src-count="o"></span></label></div>
+        <h2>TV</h2>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="tl-src-t" value="t" checked>
+          <label class="form-check-label" for="tl-src-t"><span class="tl-dot src-t"></span>Series and episodes <span class="tl-count" data-src-count="t"></span></label></div>
 
         <h2>Filter</h2>
         <label for="tl-min" class="form-label small mb-1">Minimum rating</label>
@@ -82,6 +87,7 @@ layout: default
 
     <main class="col-lg-8 col-xl-9">
       <p class="lead mb-3" id="tl-summary" aria-live="polite">Loading films…</p>
+      <p class="small text-muted d-none" id="tl-undated"></p>
       <div id="tl-main"></div>
     </main>
   </div>
@@ -92,12 +98,13 @@ layout: default
   {%- assign data_v = site.time | date: '%s' -%}
   var DATA_URL = {{ '/assets/data/timeline-films.json' | relative_url | append: '?v=' | append: data_v | jsonify }};
   var ITEM_URL = {{ '/item.html?id=' | relative_url | jsonify }};
-  var SRC_NAME = { m: 'MUBI', l: 'Letterboxd', b: 'MUBI + Letterboxd', o: 'elsewhere' };
+  var TV_URL = {{ '/tv.html' | relative_url | append: '#' | jsonify }};
+  var SRC_NAME = { m: 'MUBI', l: 'Letterboxd', b: 'MUBI + Letterboxd', o: 'elsewhere', t: 'TV' };
   var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   var UNITS = { watched: [['year','By year'],['month','By month']], release: [['decade','By decade'],['year','By year']] };
 
   var films = [], viewings = [];
-  var state = { by: 'watched', unit: 'year', src: { m: true, l: true, b: true, o: true }, min: 0, q: '', sort: 'date', desc: true };
+  var state = { by: 'watched', unit: 'year', src: { m: true, l: true, b: true, o: true, t: true }, min: 0, q: '', sort: 'date', desc: true };
 
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
@@ -110,7 +117,7 @@ layout: default
     if (p.get('by') === 'release') state.by = 'release';
     var units = UNITS[state.by].map(function (u) { return u[0]; });
     state.unit = units.indexOf(p.get('unit')) >= 0 ? p.get('unit') : units[0];
-    if (p.get('src')) { var s = p.get('src'); state.src = { m: s.indexOf('m') >= 0, l: s.indexOf('l') >= 0, b: s.indexOf('b') >= 0, o: s.indexOf('o') >= 0 }; }
+    if (p.get('src')) { var s = p.get('src'); state.src = { m: s.indexOf('m') >= 0, l: s.indexOf('l') >= 0, b: s.indexOf('b') >= 0, o: s.indexOf('o') >= 0, t: s.indexOf('t') >= 0 }; }
     if (p.get('min')) state.min = parseFloat(p.get('min')) || 0;
     if (p.get('q')) state.q = p.get('q');
     if (['rating','title'].indexOf(p.get('sort')) >= 0) state.sort = p.get('sort');
@@ -120,8 +127,8 @@ layout: default
     var p = new URLSearchParams();
     if (state.by !== 'watched') p.set('by', state.by);
     if (state.unit !== UNITS[state.by][0][0]) p.set('unit', state.unit);
-    var src = ['m','l','b','o'].filter(function (k) { return state.src[k]; }).join('');
-    if (src !== 'mlbo') p.set('src', src || 'none');
+    var src = ['m','l','b','o','t'].filter(function (k) { return state.src[k]; }).join('');
+    if (src !== 'mlbot') p.set('src', src || 'none');
     if (state.min) p.set('min', state.min);
     if (state.q) p.set('q', state.q);
     if (state.sort !== 'date') p.set('sort', state.sort);
@@ -133,7 +140,7 @@ layout: default
     $('tl-by-' + state.by).checked = true;
     $('tl-unit').innerHTML = UNITS[state.by].map(function (u) { return '<option value="' + u[0] + '">' + u[1] + '</option>'; }).join('');
     $('tl-unit').value = state.unit;
-    ['m','l','b','o'].forEach(function (k) { $('tl-src-' + k).checked = state.src[k]; });
+    ['m','l','b','o','t'].forEach(function (k) { $('tl-src-' + k).checked = state.src[k]; });
     $('tl-min').value = String(state.min);
     $('tl-q').value = state.q;
     $('tl-sort').value = state.sort;
@@ -183,12 +190,18 @@ layout: default
     var img = f.p
       ? '<img loading="lazy" decoding="async" alt="" src="' + esc(f.p.replace('size=800x', 'size=400x')) + '">'
       : '<div class="tl-noimg" aria-hidden="true">' + esc(f.y || '') + '</div>';
-    return '<a class="tl-card" href="' + ITEM_URL + encodeURIComponent(f.i) + '" title="' + esc(tip) + '">' +
-      '<div class="tl-img">' + img + '<span class="tl-src src-' + f.s + '">' + esc(f.s === 'b' ? 'M+L' : f.s === 'm' ? 'MUBI' : f.s === 'l' ? 'LB' : (f.n || '').split(';')[0].trim().length <= 14 ? (f.n || 'Other').split(';')[0].trim() : 'Other') + '</span></div>' +
+    return '<a class="tl-card" href="' + (f.s === 't' ? TV_URL : ITEM_URL) + encodeURIComponent(f.i) + '" title="' + esc(tip) + '">' +
+      '<div class="tl-img">' + img + '<span class="tl-src src-' + f.s + '">' + esc(f.s === 'b' ? 'M+L' : f.s === 'm' ? 'MUBI' : f.s === 'l' ? 'LB' : f.s === 't' ? 'TV' : (f.n || '').split(';')[0].trim().length <= 14 ? (f.n || 'Other').split(';')[0].trim() : 'Other') + '</span></div>' +
       '<div class="tl-meta"><div class="tl-title">' + esc(f.t) + '</div>' +
       '<div class="tl-sub">' + esc(sub) + '</div>' +
       (f.r ? '<div class="tl-stars" aria-label="' + f.r + ' stars">' + stars(f.r) + '</div>' : '') +
       '</div></a>';
+  }
+
+  // "12 films · 3 TV": TV entries are never counted as films
+  function tally(g) {
+    var tv = g.filter(function (f) { return f.s === 't'; }).length, n = g.length - tv;
+    return [n ? n.toLocaleString() + (n === 1 ? ' film' : ' films') : '', tv ? tv + ' TV' : ''].filter(Boolean).join(' · ');
   }
 
   var observer;
@@ -196,7 +209,7 @@ layout: default
     syncControls(); writeUrl();
 
     // source counts respect the other filters, so the numbers beside the checkboxes stay meaningful
-    var srcCounts = { m: 0, l: 0, b: 0, o: 0 };
+    var srcCounts = { m: 0, l: 0, b: 0, o: 0, t: 0 };
     films.forEach(function (f) { if (matches(f, true)) srcCounts[f.s]++; });
     document.querySelectorAll('[data-src-count]').forEach(function (el) { el.textContent = '(' + srcCounts[el.dataset.srcCount].toLocaleString() + ')'; });
 
@@ -207,27 +220,34 @@ layout: default
       var d = a < b ? -1 : 1; return state.desc ? -d : d;
     });
     var total = keys.reduce(function (n, k) { return n + groups[k].length; }, 0);
+    var tv = keys.reduce(function (n, k) { return n + groups[k].filter(function (f) { return f.s === 't'; }).length; }, 0), nf = total - tv;
     var rewatches = keys.reduce(function (n, k) { return n + groups[k].filter(function (f) { return f.rw; }).length; }, 0);
     var max = keys.reduce(function (n, k) { return Math.max(n, groups[k].length); }, 0);
 
     $('tl-summary').textContent = total
-      ? total.toLocaleString() + (state.by === 'watched' && rewatches ? ' viewings (' + rewatches.toLocaleString() + ' of them rewatches) in ' : ' films in ') + keys.length + ' ' + (state.unit === 'month' ? 'months' : state.unit === 'decade' ? 'decades' : 'years') +
+      ? [nf ? nf.toLocaleString() + (state.by === 'watched' && rewatches ? ' viewings (' + rewatches.toLocaleString() + ' of them rewatches)' : nf === 1 ? ' film' : ' films') : '',
+         tv ? tv + (tv === 1 ? ' TV entry' : ' TV entries') : ''].filter(Boolean).join(' and ') + ' in ' + keys.length + ' ' + (state.unit === 'month' ? 'months' : state.unit === 'decade' ? 'decades' : 'years') +
         ', arranged by ' + (state.by === 'watched' ? 'the date I watched them' : 'release date') + '.'
-      : 'No films match these filters.';
+      : 'Nothing matches these filters.';
+
+    // undated entries sit after the oldest group, so point to them from the top
+    var undated = state.by === 'watched' && keys.length > 1 ? groups[''] || [] : [];
+    $('tl-undated').classList.toggle('d-none', !undated.length);
+    $('tl-undated').innerHTML = undated.length ? tally(undated) + ' with no watch date: <a href="#g-none">see them at the end</a>.' : '';
 
     // "Jump to": one option per group, with its count and MUBI / Letterboxd split
     $('tl-jump').innerHTML = keys.map(function (k) {
-      var g = groups[k], c = { m: 0, l: 0, b: 0, o: 0 };
+      var g = groups[k], c = { m: 0, l: 0, b: 0, o: 0, t: 0 };
       g.forEach(function (f) { c[f.s]++; });
-      var split = ['m','l','b','o'].filter(function (s) { return c[s] && c[s] < g.length; }).map(function (s) { return c[s] + ' ' + SRC_NAME[s]; }).join(', ');
-      return '<option value="g-' + (k || 'none') + '">' + esc(label(k)) + ' \u00b7 ' + g.length + (g.length === 1 ? ' film' : ' films') + (split ? ' (' + esc(split) + ')' : '') + '</option>';
+      var split = ['m','l','b','o'].filter(function (s) { return c[s] && c[s] < g.length - c.t; }).map(function (s) { return c[s] + ' ' + SRC_NAME[s]; }).join(', ');
+      return '<option value="g-' + (k || 'none') + '">' + esc(label(k)) + ' \u00b7 ' + tally(g) + (split ? ' (' + esc(split) + ')' : '') + '</option>';
     }).join('');
     $('tl-jump').disabled = !keys.length;
 
     $('tl-main').innerHTML = total ? keys.map(function (k) {
       var g = groups[k].sort(cmpWithin);
       return '<section class="tl-section" id="g-' + (k || 'none') + '" aria-label="' + esc(label(k)) + '">' +
-        '<header><h3>' + esc(label(k)) + '</h3><span class="tl-count">' + g.length + (g.length === 1 ? ' film' : ' films') + '</span></header>' +
+        '<header><h3>' + esc(label(k)) + '</h3><span class="tl-count">' + tally(g) + '</span></header>' +
         '<div class="tl-grid">' + g.map(card).join('') + '</div></section>';
     }).join('') : '<p class="tl-empty">Try ticking more sources or lowering the minimum rating.</p>';
 
@@ -249,7 +269,7 @@ layout: default
     r.addEventListener('change', function () { state.by = r.value; state.unit = UNITS[state.by][0][0]; render(); });
   });
   $('tl-unit').addEventListener('change', function (e) { state.unit = e.target.value; render(); });
-  ['m','l','b','o'].forEach(function (k) { $('tl-src-' + k).addEventListener('change', function (e) { state.src[k] = e.target.checked; render(); }); });
+  ['m','l','b','o','t'].forEach(function (k) { $('tl-src-' + k).addEventListener('change', function (e) { state.src[k] = e.target.checked; render(); }); });
   $('tl-min').addEventListener('change', function (e) { state.min = parseFloat(e.target.value) || 0; render(); });
   var qTimer; $('tl-q').addEventListener('input', function (e) { clearTimeout(qTimer); qTimer = setTimeout(function () { state.q = e.target.value.trim(); render(); }, 200); });
   $('tl-sort').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
