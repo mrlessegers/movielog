@@ -982,6 +982,69 @@ def cmd_stills(args):
         print(f"  TMDB has no picture for: {t}")
 
 
+def _tv_parts(title):
+    """("Show", season, first episode) from a tv.csv title such as "Show: Season 4, Episodes 8-12"."""
+    m = re.match(r"(.+?):\s*(?:Season\s+(\d+))?(?:,?\s*Episodes?\s+(\d+).*)?$", title, re.I)
+    if not m or not (m.group(2) or m.group(3)):
+        return title, "", ""
+    return m.group(1), m.group(2) or "1", m.group(3) or ""
+
+
+def _tv_find(key, show, row):
+    """TMDB id of a series with exactly this name, begun by the entry's year; "" when unsure."""
+    want = {norm(show), loose(show)}
+    hits = [r for r in tmdb("search/tv", key, query=show).get("results") or []
+            if want & {norm(r.get("name")), norm(r.get("original_name")), loose(r.get("name") or "")}
+            and (not row["date"] or (r.get("first_air_date") or "9999")[:4] <= row["date"])]
+    if len(hits) > 1:                               # several shows of that name: the year must settle it
+        hits = [r for r in hits if (r.get("first_air_date") or "")[:4] == row["date"]]
+    return str(hits[0]["id"]) if len(hits) == 1 else ""
+
+
+def cmd_tv_stills(args):
+    """Pictures for the series and episodes in _data/tv.csv, from TMDB: a still of the (first) episode,
+    else the series' own still or poster. Only fills entries that have no picture."""
+    key = os.environ.get("TMDB_API_KEY")
+    if not key:
+        sys.exit("Set TMDB_API_KEY (free at https://www.themoviedb.org/settings/api) and run again.")
+    shows = read_csv(TV, MOVIE_FIELDS)
+    todo = [r for r in shows if not _has_image(r)]
+    done, missed, found = 0, [], {}
+    for r in todo:
+        show, season, episode = _tv_parts(r["title"])
+        try:
+            if not r["tmdb_id"]:
+                if show not in found:
+                    found[show] = _tv_find(key, show, r)
+                if not found[show]:
+                    missed.append(f"{r['title']} (no sure match for the series)")
+                    continue
+                r["tmdb_id"] = "tv:" + found[show]
+            ref, path, size = r["tmdb_id"][3:], "", "w780"
+            if episode:
+                try:
+                    path = tmdb(f"tv/{ref}/season/{season}/episode/{episode}", key).get("still_path") or ""
+                except urllib.error.HTTPError as e:
+                    if e.code != 404:                # numbered differently on TMDB: use the series' picture
+                        raise
+            if not path:
+                d = tmdb(f"tv/{ref}", key)
+                path = d.get("backdrop_path") or d.get("poster_path") or ""
+                size = "w780" if d.get("backdrop_path") else "w342"
+        except Exception as e:  # network or API error: try again next time
+            print(f"  TMDB error for {r['title']}: {type(e).__name__}")
+            continue
+        if not path:
+            missed.append(f"{r['title']} (no picture on TMDB)")
+            continue
+        r["filename"], r["format"] = f"https://image.tmdb.org/t/p/{size}{path}", "image/jpeg"
+        done += 1
+    write_csv(TV, shows, MOVIE_FIELDS)
+    print(f"TV: added {done} of {len(todo)} missing pictures.")
+    for t in missed:
+        print(f"  none for: {t}")
+
+
 def cmd_enrich(args):
     key = os.environ.get("TMDB_API_KEY")
     if not key:
@@ -1736,6 +1799,9 @@ def main():
 
     s = sub.add_parser("stills", help="TMDB stills for log films that have a TMDB id but no picture (TMDB_API_KEY)")
     s.set_defaults(func=cmd_stills)
+
+    s = sub.add_parser("tv-stills", help="TMDB pictures for the series and episodes in _data/tv.csv (TMDB_API_KEY)")
+    s.set_defaults(func=cmd_tv_stills)
 
     s = sub.add_parser("enrich", help="fill director/country (and posters) from TMDB")
     s.add_argument("--posters", action="store_true", help="add poster images to films with no picture")
