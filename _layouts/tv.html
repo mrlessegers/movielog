@@ -9,12 +9,13 @@ layout: default
   .tv-group > header h2 { margin: 0; font-size: 1.6rem; }
   .tv-group > header span, .tv-date { font-family: var(--font-mono); font-size: .76rem; color: var(--ink-faint); }
   .tv-list { list-style: none; margin: 0; padding: 0; }
-  .tv-list li { scroll-margin-top: 5rem; display: grid; grid-template-columns: 7.5rem 1fr; gap: .25rem 1rem; padding: .7rem 0; border-bottom: 1px solid var(--rule); }
+  .tv-list li { scroll-margin-top: 5rem; display: grid; grid-template-columns: 7.5rem 11rem 1fr; gap: .25rem 1.25rem; padding: .7rem 0; border-bottom: 1px solid var(--rule); }
   .tv-title { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; line-height: 1.25; }
   .tv-by { color: var(--ink-soft); font-size: .95rem; }
   .tv-tags { font-family: var(--font-mono); font-size: .68rem; color: var(--ink-faint); margin-left: .4rem; }
-  .tv-review { grid-column: 2; margin: .3rem 0 0; font-size: .95rem; }
-  @media (max-width: 575px) { .tv-list li { grid-template-columns: 1fr; } .tv-review { grid-column: 1; } }
+  .tv-still { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 2px; box-shadow: var(--shadow-still); display: flex; }
+  .tv-review { grid-column: 3; margin: .3rem 0 0; font-size: .95rem; }
+  @media (max-width: 575px) { .tv-list li { grid-template-columns: 7.5rem 1fr; } .tv-list .tv-date { grid-column: 1 / -1; } .tv-review { grid-column: 1 / -1; } }
 </style>
 
 <div class="container py-4">
@@ -36,6 +37,7 @@ layout: default
       {%- for f in items -%}
       <li id="{{ f.objectid }}">
         <span class="tv-date">{{ f.watched | date: '%-d %b %Y' }}</span>
+        {% if f.format contains 'image' %}<img class="tv-still" loading="lazy" src="{{ f.filename }}" alt="">{% else %}<span class="tv-still film-still-blank" aria-hidden="true">{{ f.date }}</span>{% endif %}
         <div>
           <div class="tv-title">{{ f.title }}{% if f.stars and f.stars != '' %} <span class="stars" aria-label="{{ f.rating }} out of 5">{{ f.stars }}</span>{% endif %}</div>
           <div class="tv-by">{{ f.creator | replace: ';', ',' }}{% if f.creator and f.creator != '' and f.location and f.location != '' %} · {% endif %}{{ f.location }}{% if f.subject and f.subject != '' %}<span class="tv-tags">{{ f.subject }}</span>{% endif %}</div>

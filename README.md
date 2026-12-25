@@ -43,8 +43,8 @@ python3 scripts/movielog.py stats
 
 ### Enrich films (GitHub Actions)
 The "Enrich films" workflow fills in whatever is missing, for old and new films, in the log and on the watchlist:
-ids (matched by title, year and director), stills, watchlist details and running times. It only fills blanks and
-never changes "Logged on". It runs after every change to `_data/movies.csv` or `_data/watchlist.csv` on main
+ids (matched by title, year and director), stills, watchlist details, running times and pictures for the TV page (`_data/tv.csv`). It only fills blanks and
+never changes "Logged on". It runs after every change to `_data/movies.csv`, `_data/watchlist.csv` or `_data/tv.csv` on main
 (including films added from the Add film page), every day at 03:00 Manila time, and on demand from the Actions tab.
 It uses the `TMDB_API_KEY` repository secret when there is one. Films it couldn't match for sure are listed in
 `imports/unmatched-films.csv`.
