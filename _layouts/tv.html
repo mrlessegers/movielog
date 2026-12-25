@@ -24,11 +24,13 @@ layout: default
 
   {%- assign years = tv | map: 'watched' | join: '|' | split: '|' -%}
   {%- assign ylist = '' -%}
-  {%- for w in years -%}{%- assign y = w | slice: 0, 4 -%}{%- unless ylist contains y -%}{%- assign ylist = ylist | append: y | append: ',' -%}{%- endunless -%}{%- endfor -%}
+  {%- for w in years -%}{%- assign y = w | slice: 0, 4 -%}{%- if y == '' -%}{%- continue -%}{%- endif -%}{%- unless ylist contains y -%}{%- assign ylist = ylist | append: y | append: ',' -%}{%- endunless -%}{%- endfor -%}
+  {%- assign undated = tv | where_exp: 'f', 'f.watched == nil' -%}
+  {%- if undated.size > 0 -%}{%- assign ylist = ylist | append: 'No date' -%}{%- endif -%}
   {%- assign ylist = ylist | split: ',' -%}
   {%- for y in ylist -%}
-  {%- assign items = tv | where_exp: 'f', 'f.watched contains y' -%}
-  <section class="tv-group" id="y-{{ y }}">
+  {%- if y == 'No date' -%}{%- assign items = undated -%}{%- else -%}{%- assign items = tv | where_exp: 'f', 'f.watched contains y' -%}{%- endif -%}
+  <section class="tv-group" id="y-{{ y | slugify }}">
     <header><h2>{{ y }}</h2><span>{{ items.size }} {% if items.size == 1 %}entry{% else %}entries{% endif %}</span></header>
     <ul class="tv-list">
       {%- for f in items -%}
