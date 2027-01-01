@@ -68,6 +68,7 @@ exclude:
   - Gemfile.lock
   - Rakefile
   - README.md
+  - handoff.md
   - LICENSE
   - CITATION.cff
   - CODE_OF_CONDUCT.md
